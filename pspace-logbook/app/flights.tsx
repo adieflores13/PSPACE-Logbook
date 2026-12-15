@@ -19,12 +19,15 @@ export default function FlightsScreen() {
     <View style={styles.search}><Ionicons name="search-outline" size={22} color={palette.muted} /><TextInput accessibilityLabel="Search flights" value={query} onChangeText={setQuery} placeholder="Search route, aircraft or instructor" placeholderTextColor={palette.muted} style={styles.searchInput} />{query.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear search" style={styles.clearSearch} onPress={() => setQuery("")}><Ionicons name="close-circle" size={22} color={palette.muted} /></TouchableOpacity>}</View>
     <Text style={type.caption}>{visibleFlights.length} {visibleFlights.length === 1 ? "flight" : "flights"}</Text>
     {visibleFlights.length === 0 ? <EmptyState icon="paper-plane-outline" title={query ? "No matching flights" : "Your first flight starts here"} message={query ? "Try another route, aircraft or instructor." : "Tap Add Flight to record a flight using one of your saved aircrafts."} /> : visibleFlights.map((flight) => <FlightCard key={flight.id} flight={flight} onPress={() => setSelectedFlight(flight)} />)}
-    <View style={styles.action}><AppButton compact label="Add Flight" onPress={() => router.push("/add_flight_entry")} /></View>
+    <View style={styles.action}>
+      <View style={styles.flex}><AppButton label="Add Flight" icon="airplane-outline" onPress={() => router.push("/add_flight_entry")} /></View>
+      <View style={styles.flex}><AppButton label="Add Sim Session" icon="desktop-outline" variant="outline" onPress={() => router.push("/add_sim_session")} /></View>
+    </View>
     <FlightDetailsSheet flight={selectedFlight} onClose={() => setSelectedFlight(null)} />
   </AppScreen>;
 }
 const styles = StyleSheet.create({
-  action: { marginTop: 8 },
+  action: { marginTop: 8, flexDirection: "row", flexWrap: "wrap", gap: 10 }, flex: { flexGrow: 1, flexBasis: 150 },
   search: { flexDirection: "row", gap: 12, alignItems: "center", minHeight: 46, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 5, paddingHorizontal: 12 },
   searchInput: { ...type.body, flex: 1, minHeight: 50, paddingVertical: 10 },
   clearSearch: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },

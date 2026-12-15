@@ -18,7 +18,9 @@ import Svg, { Circle, Ellipse, Path } from "react-native-svg";
 
 import { AppButton, AppScreen, FormField, InfoBox } from "@/components/ui/app-ui";
 import { palette, surfaces, type } from "@/constants/ui";
+import { useRouter } from "expo-router";
 import { useFlights } from "@/context/flight-context";
+import { useLogbookRecords } from "@/context/logbook-records-context";
 import { useProfile } from "@/context/profile-context";
 import { useAuth } from "@/context/auth-context";
 import { DecisionModal } from "@/components/ui/decision-modal";
@@ -46,7 +48,9 @@ type MenuItem = {
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { flights } = useFlights();
+  const { pilotDetails } = useLogbookRecords();
   const { profile, isLoading, error, reload, updateProfile } = useProfile();
   const { signOut } = useAuth();
   const [logoutVisible, setLogoutVisible] = useState(false);
@@ -124,6 +128,7 @@ export default function ProfileScreen() {
 
   const menuItems: MenuItem[] = [
     { label: "Personal Information", icon: "person-outline", onPress: openEditModal },
+    { label: "Licence & Address", icon: "card-outline", onPress: () => router.push("/pilot_details") },
     { label: "Documents & Certificates", icon: "clipboard-outline" },
     { label: "Schools & Instructors", icon: "school-outline" },
     { label: "Flight Preference", icon: "layers-outline" },
@@ -157,6 +162,7 @@ export default function ProfileScreen() {
           {!!profile.email && <Text style={type.caption}>{profile.email}</Text>}
           <Text style={type.caption}>{profile.role === "instructor" ? "Instructor" : "Student"}</Text>
           {!!profile.studentId && <Text style={type.caption}>Student ID: {profile.studentId}</Text>}
+          {!!pilotDetails.licenceNumber && <Text style={type.caption}>Licence: {pilotDetails.licenceNumber}</Text>}
           {!!profile.academy && <Text style={type.caption}>{profile.academy}</Text>}
         </View>
         <Ionicons color={palette.muted} name="chevron-forward" size={20} />

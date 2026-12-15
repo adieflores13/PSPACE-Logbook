@@ -3,7 +3,8 @@ import { useAircraft } from "@/context/aircraft-context";
 import { useAuth } from "@/context/auth-context";
 import { loadFlights, saveFlight } from "@/services/local-records";
 import type { AddFlightInput, Flight } from "@/types/records";
-import { formatHours, parseDuration } from "@/utils/flight-format";
+import { formatHours, minutesBetween } from "@/utils/flight-format";
+import { normalizeFlight, pilotFunctionLabel } from "@/utils/flight-record";
 import { validateFlightInput } from "@/utils/flight-validation";
 export type { Flight } from "@/types/records";
 export { getFlightTotals } from "@/utils/flight-format";
@@ -13,34 +14,48 @@ const FlightContext = createContext<FlightContextValue | undefined>(undefined);
 
 export function FlightProvider({ children }: { children: ReactNode }) {
   const owner = useAuth().session?.accountKey;
-  const [flights, setFlights] = useState<Flight[]>([]);
+  const [stored, setStored] = useState<Flight[]>([]);
   const [isLoading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { aircraft } = useAircraft();
   const reload = useCallback(async () => {
     setLoading(true); setError(null);
-    try { setFlights(owner ? await loadFlights(owner) : []); }
+    try { setStored(owner ? await loadFlights(owner) : []); }
     catch { setError("Your saved flights could not be loaded. Please try again."); }
     finally { setLoading(false); }
   }, [owner]);
   useEffect(() => { void reload(); }, [reload]);
+  // Older flights are filled in for the EASA columns when read; what is on the device is left untouched.
+  const flights = useMemo(() => {
+    const byId = new Map(aircraft.map((item) => [item.id, item]));
+    return stored.map((flight) => normalizeFlight(flight, byId.get(flight.aircraftId)));
+  }, [stored, aircraft]);
   const addFlight = useCallback(async (input: AddFlightInput) => {
     if (!owner) throw new Error("Please sign in before adding a flight.");
     const validationError = validateFlightInput(input, aircraft);
     if (validationError) throw new Error(validationError);
     const selected = aircraft.find((item) => item.id === input.aircraftId);
     if (!selected) throw new Error("Choose an aircraft from your saved aircrafts.");
-    const durationMinutes = parseDuration(input.duration);
+    const durationMinutes = minutesBetween(input.blockOff, input.blockOn);
+    const landingsDay = Number(input.landingsDay); const landingsNight = Number(input.landingsNight);
     const item: Flight = {
-      ...input, departure: input.departure.trim(), destination: input.destination.trim(), instructor: input.instructor.trim(), remarks: input.remarks.trim(),
-      blockOff: input.blockOff?.trim() ?? "", blockOn: input.blockOn?.trim() ?? "", pilotRole: input.pilotRole?.trim() ?? "", weather: input.weather?.trim() ?? "",
+      id: "flight-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10), createdAt: new Date().toISOString(),
+      date: input.date, aircraftId: input.aircraftId,
+      departure: input.departure.trim().toUpperCase(), destination: input.destination.trim().toUpperCase(),
+      blockOff: input.blockOff.trim(), blockOn: input.blockOn.trim(),
       aircraftType: selected.makeModelVariant.replaceAll(" / ", " "), aircraftRegistration: selected.registration,
       duration: formatHours(durationMinutes), durationMinutes,
-      id: "flight-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10), createdAt: new Date().toISOString(),
+      engine: input.operation === "MP" ? "" : input.engine, operation: input.operation,
+      picName: input.picName.trim(), picCapacity: input.picCapacity, instructor: input.instructor.trim(),
+      takeoffsDay: Number(input.takeoffsDay), takeoffsNight: Number(input.takeoffsNight), landingsDay, landingsNight,
+      nightMinutes: input.nightMinutes, ifrMinutes: input.ifrMinutes,
+      picMinutes: input.picMinutes, copilotMinutes: input.copilotMinutes, dualMinutes: input.dualMinutes, instructorMinutes: input.instructorMinutes,
+      remarks: input.remarks.trim(), weather: input.weather.trim(),
+      landings: String(landingsDay + landingsNight), period: input.nightMinutes * 2 > durationMinutes ? "Night" : "Day", pilotRole: pilotFunctionLabel(input),
     };
     try { await saveFlight(item, owner); }
     catch { throw new Error("The flight could not be saved on this device. Please try again."); }
-    setFlights((current) => [item, ...current]);
+    setStored((current) => [item, ...current]);
     return item;
   }, [aircraft, owner]);
   const value = useMemo(() => ({ flights, addFlight, isLoading, error, reload }), [flights, addFlight, isLoading, error, reload]);

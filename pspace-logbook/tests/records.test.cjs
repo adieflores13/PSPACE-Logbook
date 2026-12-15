@@ -39,17 +39,53 @@ test("invalid calendar dates cannot roll over silently", () => {
   assert.equal(formats.isValidDate("2026-13-01"), false);
 });
 
-test("flight review rejects incomplete or invalid inputs before saving", () => {
+test("flight time runs from UTC departure to arrival, including past midnight", () => {
+  assert.equal(formats.minutesBetween("08:15", "09:45"), 90);
+  assert.equal(formats.minutesBetween("2330", "0110"), 100);
+  assert.equal(formats.minutesBetween("08:00", "08:00"), 0);
+  assert.ok(Number.isNaN(formats.minutesBetween("25:00", "09:00")));
+  assert.equal(formats.parseOptionalDuration(""), 0);
+  assert.equal(formats.parseOptionalDuration("0:45"), 45);
+  assert.equal(formats.formatClockDuration(125), "2:05");
+});
+
+test("flight review enforces the EASA columns before saving", () => {
   const { validateFlightInput } = loadSource("utils/flight-validation.ts", { "@/utils/flight-format": formats });
   const aircraft = [{ id: "saved-aircraft" }];
-  const valid = { aircraftId: "saved-aircraft", date: "2026-11-03", departure: "KAPA", destination: "KDEN", duration: "1.5", landings: "2", period: "Day", instructor: "", remarks: "" };
+  const valid = { aircraftId: "saved-aircraft", date: "2026-11-03", departure: "RPLL", destination: "RPLC", blockOff: "08:15", blockOn: "09:45", engine: "SE", operation: "SP", picName: "SELF", picCapacity: "", instructor: "", remarks: "", weather: "",
+    takeoffsDay: "1", takeoffsNight: "0", landingsDay: "1", landingsNight: "0", nightMinutes: 0, ifrMinutes: 0, picMinutes: 90, copilotMinutes: 0, dualMinutes: 0, instructorMinutes: 0 };
   assert.equal(validateFlightInput(valid, aircraft), null);
   assert.ok(validateFlightInput({ ...valid, aircraftId: "missing" }, aircraft));
   assert.ok(validateFlightInput({ ...valid, destination: " " }, aircraft));
-  assert.ok(validateFlightInput({ ...valid, duration: "0" }, aircraft));
-  assert.ok(validateFlightInput({ ...valid, landings: "1.5" }, aircraft));
+  assert.ok(validateFlightInput({ ...valid, blockOn: "" }, aircraft), "times are required");
   assert.ok(validateFlightInput({ ...valid, blockOff: "25:30" }, aircraft));
-  assert.equal(validateFlightInput({ ...valid, blockOff: "08:15", blockOn: "09:45" }, aircraft), null);
+  assert.ok(validateFlightInput({ ...valid, blockOn: "08:15" }, aircraft), "zero-length flight");
+  assert.ok(validateFlightInput({ ...valid, engine: "" }, aircraft), "single-pilot needs SE or ME");
+  assert.equal(validateFlightInput({ ...valid, engine: "", operation: "MP", picMinutes: 0, copilotMinutes: 90 }, aircraft), null);
+  assert.ok(validateFlightInput({ ...valid, picName: " " }, aircraft));
+  assert.ok(validateFlightInput({ ...valid, landingsDay: "1.5" }, aircraft));
+  assert.ok(validateFlightInput({ ...valid, nightMinutes: 91 }, aircraft), "night longer than flight");
+  assert.ok(validateFlightInput({ ...valid, ifrMinutes: Number.NaN }, aircraft));
+  assert.ok(validateFlightInput({ ...valid, picMinutes: 0 }, aircraft), "a pilot function is required");
+  assert.ok(validateFlightInput({ ...valid, picMinutes: 60, dualMinutes: 60 }, aircraft), "functions cannot exceed total");
+  assert.ok(validateFlightInput({ ...valid, picMinutes: 30, dualMinutes: 60, instructorMinutes: 45 }, aircraft), "instructor time is also PIC");
+  assert.ok(validateFlightInput({ ...valid, picMinutes: 0, dualMinutes: 90, picCapacity: "SPIC" }, aircraft));
+});
+
+test("flights saved before the EASA columns are filled in from what they recorded", () => {
+  const record = loadSource("utils/flight-record.ts");
+  const legacy = { id: "old", date: "2025-01-02", aircraftId: "a", durationMinutes: 75, landings: "3", period: "Night", pilotRole: "Dual", instructor: "Capt. Cruz" };
+  const flight = record.normalizeFlight(legacy, { engineCategory: "Multi-Engine", pilotOperation: undefined });
+  assert.equal(flight.landingsNight, 3); assert.equal(flight.landingsDay, 0); assert.equal(flight.takeoffsDay, 0);
+  assert.equal(flight.nightMinutes, 75); assert.equal(flight.dualMinutes, 75); assert.equal(flight.picMinutes, 0);
+  assert.equal(flight.picName, "Capt. Cruz"); assert.equal(flight.engine, "ME"); assert.equal(flight.operation, "SP");
+  const instructing = record.normalizeFlight({ ...legacy, pilotRole: "Instructor", period: "Day" });
+  assert.equal(instructing.picMinutes, 75); assert.equal(instructing.instructorMinutes, 75); assert.equal(instructing.picName, "SELF"); assert.equal(instructing.engine, "");
+  const current = record.normalizeFlight({ ...legacy, nightMinutes: 20, landingsDay: 1, landingsNight: 1, picMinutes: 75, dualMinutes: 0, copilotMinutes: 0, instructorMinutes: 0, picCapacity: "SPIC", engine: "SE" });
+  assert.equal(current.nightMinutes, 20, "new records are not overwritten");
+  assert.equal(current.landings, "2"); assert.equal(current.period, "Day"); assert.equal(current.pilotRole, "SPIC");
+  assert.equal(record.engineFromAircraft({ engineCategory: "Jet" }), "");
+  assert.equal(record.operationFromAircraft({ pilotOperation: "Multi-pilot" }), "MP");
 });
 
 test("logbook totals use saved minutes and distinguish Day and Night", () => {
@@ -63,6 +99,14 @@ test("logbook totals use saved minutes and distinguish Day and Night", () => {
   assert.equal(totals.nightMinutes, 45);
   assert.equal(totals.landings, 6);
   assert.equal(formats.getFlightTotals([]).minutes, 0);
+});
+
+test("aircraft must be single- or multi-engine so flights can be logged as SE or ME", () => {
+  const helpers = loadSource("utils/aircraft-details.ts", { "@/utils/flight-format": formats });
+  const input = { registration: "RP-C1", make: "Cessna", model: "172S", variant: "" };
+  assert.ok(helpers.validateAircraftInput(input, []).engineCategory);
+  assert.ok(helpers.validateAircraftInput({ ...input, engineCategory: "Jet" }, []).engineCategory);
+  assert.equal(helpers.validateAircraftInput({ ...input, engineCategory: "Single-Engine" }, []).engineCategory, undefined);
 });
 
 test("aircraft details resolve exact IDs and PDF output escapes entered values", () => {
@@ -83,6 +127,91 @@ test("aircraft details resolve exact IDs and PDF output escapes entered values",
   assert.ok(html.includes("&amp; &quot;Skyhawk&quot;"));
   assert.ok(html.includes("1.50 h (90 minutes)"));
   assert.ok(html.includes("Not provided"));
+});
+
+const flightRecord = () => loadSource("utils/flight-record.ts");
+const logbookTable = () => loadSource("utils/logbook-table.ts", { "@/utils/flight-record": flightRecord() });
+
+test("logbook table maps flights and FSTD sessions to EASA columns with running page totals", () => {
+  const table = logbookTable();
+  const record = flightRecord();
+  const aircraft = [{ id: "sep", engineCategory: "Single-Engine" }, { id: "mep", engineCategory: "Multi-Engine" }];
+  // Legacy-shaped flights, filled in the way the flight context does when it loads them.
+  const flight = (id, date, extra) => { const raw = { id, date, createdAt: `${date}T10:00:00Z`, aircraftId: "sep", departure: "RPLL", destination: "RPLC", blockOff: "08:00", blockOn: "09:30", aircraftType: "Cessna 172S", aircraftRegistration: "RP-C1", durationMinutes: 90, landings: "2", period: "Day", pilotRole: "Dual", instructor: "Capt. Cruz", remarks: "", ...extra }; return record.normalizeFlight(raw, aircraft.find((item) => item.id === raw.aircraftId)); };
+  const flights = [
+    flight("f2", "2026-03-02", { aircraftId: "mep", period: "Night", pilotRole: "PIC", landings: "1" }),
+    flight("f1", "2026-03-01", {}),
+    flight("f3", "2026-03-03", { pilotRole: "Instructor", durationMinutes: 60 }),
+  ];
+  const sims = [{ id: "s1", date: "2026-03-02", createdAt: "2026-03-02T15:00:00Z", device: "FFS", aircraftType: "B747-400", qualificationNumber: "Q1234", durationMinutes: 250, instructor: "", exercise: "Revalidation proficiency check" }];
+  const rows = table.buildLogbookRows(flights, sims, aircraft);
+  assert.deepEqual([...rows.map((row) => row.id)], ["f1", "f2", "s1", "f3"]);
+  const [dual, night, sim, instructing] = rows;
+  assert.equal(dual.se, 90); assert.equal(dual.dual, 90); assert.equal(dual.picName, "Capt. Cruz"); assert.equal(dual.landingsDay, 2);
+  assert.equal(night.me, 90); assert.equal(night.night, 90); assert.equal(night.pic, 90); assert.equal(night.picName, "SELF"); assert.equal(night.landingsNight, 1);
+  assert.equal(sim.total, 0); assert.equal(sim.simTime, 250); assert.equal(sim.simType, "B747-400 FFS (Q1234)");
+  assert.equal(instructing.pic, 60); assert.equal(instructing.instructor, 60);
+  assert.equal(table.formatHM(250), "4:10"); assert.equal(table.formatHM(0), ""); assert.equal(table.formatLogDate("2026-03-02"), "02/03/26");
+
+  const pages = table.paginate(rows, 3);
+  assert.equal(pages.length, 2);
+  assert.equal(pages[0].thisPage.total, 180); assert.equal(pages[0].thisPage.simTime, 250);
+  assert.equal(pages[1].previous.total, 180); assert.equal(pages[1].total.total, 240); assert.equal(pages[1].total.pic, 150);
+
+  const cert = { id: "c", pageNumber: 1, entryIds: ["f1", "f2", "s1"], pilotName: "P", signature: "M1 1 L2 2", certifiedAt: "2026-03-04T00:00:00Z" };
+  assert.equal(table.pageCertification(pages[0], [cert]).status, "certified");
+  assert.equal(table.pageCertification(table.paginate([rows[0], rows[3], rows[1]], 3)[0], [cert]).status, "changed");
+  assert.equal(table.pageCertification(pages[1], [cert]).status, "none");
+
+  const endorsement = { id: "e", entryId: "f1", kind: "SPIC", signerRole: "FI", signerName: "Capt. Cruz", operationForm: "", signature: "M1 1 L2 2", signedAt: "2026-03-01T12:00:00Z" };
+  assert.equal(table.rowRemarks(rows[0], [endorsement]), "SPIC: signed by FI Capt. Cruz");
+  const columns = table.columnGroups();
+  assert.equal(columns.reduce((sum, group) => sum + group.span, 0), table.LOGBOOK_COLUMNS.length);
+  assert.equal(table.LOGBOOK_COLUMNS[table.TOTALS_LABEL_SPAN].key, "se");
+  const ldgDay = table.LOGBOOK_COLUMNS.find((column) => column.key === "landingsDay");
+  assert.equal(table.formatColumnTotal(ldgDay, pages[0].thisPage), "2", "counts are not formatted as times");
+  assert.equal(table.formatColumnTotal(table.LOGBOOK_COLUMNS.find((column) => column.key === "ifr"), pages[0].thisPage), "0:00");
+
+  // A multi-pilot flight is logged as multi-pilot time, not SE/ME, with the new per-column fields.
+  const mp = table.flightToRow({ ...record.normalizeFlight({ id: "mp", date: "2026-03-05", aircraftId: "mep", durationMinutes: 600 }), operation: "MP", engine: "", nightMinutes: 0, copilotMinutes: 600, picMinutes: 0, takeoffsDay: 1, picCapacity: "" }, aircraft[1]);
+  assert.equal(mp.multiPilot, 600); assert.equal(mp.me, 0); assert.equal(mp.copilot, 600); assert.equal(mp.takeoffsDay, 1);
+  const picus = table.flightToRow({ ...record.normalizeFlight({ id: "p", date: "2026-03-05", aircraftId: "sep", durationMinutes: 60, remarks: "Nav" }), nightMinutes: 0, picCapacity: "PICUS" });
+  assert.equal(picus.remarks, "PICUS time · Nav");
+});
+
+test("FSTD sessions, countersignatures and certifications reject incomplete input", () => {
+  const formats = loadSource("utils/flight-format.ts");
+  const v = loadSource("utils/logbook-validation.ts", { "@/utils/flight-format": formats });
+  const session = { date: "2026-03-02", device: "FNPT II", aircraftType: "", qualificationNumber: "", duration: "1:30", instructor: "", exercise: "" };
+  assert.equal(v.validateSimSessionInput(session), null);
+  assert.ok(v.validateSimSessionInput({ ...session, device: "FFS" }));
+  assert.equal(v.validateSimSessionInput({ ...session, device: "FFS", aircraftType: "B747", qualificationNumber: "Q1" }), null);
+  assert.ok(v.validateSimSessionInput({ ...session, duration: "0" }));
+  assert.ok(v.validateSimSessionInput({ ...session, date: "2026-02-30" }));
+  const endorsement = { entryId: "f1", entryKind: "flight", kind: "SPIC", signerRole: "FI", signerName: "Capt. Cruz", signerLicence: "", operator: "", operationForm: "", signature: "M10 10 L20 20" };
+  assert.equal(v.validateEndorsementInput(endorsement), null);
+  assert.ok(v.validateEndorsementInput({ ...endorsement, signerName: " " }));
+  assert.ok(v.validateEndorsementInput({ ...endorsement, signature: "M10 10" }), "a single tap is not a signature");
+  assert.ok(v.validateCertificationInput({ pageNumber: 1, entryIds: [], pilotName: "P", signature: "M1 1 L2 2" }));
+  assert.equal(v.validateCertificationInput({ pageNumber: 1, entryIds: ["f1"], pilotName: "P", signature: "M1 1 L2 2" }), null);
+});
+
+test("logbook PDF escapes entries, shows page totals and only trusts current certifications", () => {
+  const table = logbookTable();
+  const aircraftPdf = loadSource("services/aircraft-pdf.ts", { "@/utils/aircraft-details": {}, "expo-print": {}, "expo-sharing": {}, "expo-file-system": {}, "react-native": { Platform: { OS: "ios" } } });
+  const pdf = loadSource("services/logbook-pdf.ts", { "@/services/aircraft-pdf": aircraftPdf, "@/utils/logbook-table": table, "expo-print": {}, "expo-sharing": {}, "expo-file-system": {}, "react-native": { Platform: { OS: "ios" } } });
+  const plane = { id: "a", engineCategory: "Single-Engine" };
+  const rows = table.buildLogbookRows([flightRecord().normalizeFlight({ id: "f1", date: "2026-03-01", createdAt: "x", aircraftId: "a", departure: "<b>RPLL</b>", destination: "RPLC", blockOff: "", blockOn: "", aircraftType: "C172", aircraftRegistration: "RP-C1", durationMinutes: 75, landings: "1", period: "Day", pilotRole: "PIC", instructor: "", remarks: "" }, plane)], [], [plane]);
+  const pages = table.paginate(rows);
+  const html = pdf.buildLogbookPdfHtml({ pilotName: "Juan <Dela> Cruz", licenceNumber: "PHL-123", address: "1 Main St\nManila", pages, endorsements: [], certifications: [{ pageNumber: 1, entryIds: ["other"], pilotName: "P", signature: "M1 1 L2 2\"/><script>", certifiedAt: "2026-03-02T00:00:00Z" }] });
+  assert.ok(html.includes("&lt;b&gt;RPLL&lt;/b&gt;"));
+  assert.ok(html.includes("Juan &lt;Dela&gt; Cruz"));
+  assert.ok(!html.includes("<script>"));
+  assert.ok(html.includes("Total from previous pages"));
+  assert.ok(html.includes(">1:15<"));
+  assert.ok(html.includes("Entries changed after this page was certified"));
+  assert.ok(html.includes("PHL-123"));
+  assert.ok(html.includes("1 Main St<br />Manila"));
 });
 
 test("the native repository survives reopening and enforces aircraft relationships", async (t) => {
@@ -116,4 +245,9 @@ test("the native repository survives reopening and enforces aircraft relationshi
   assert.equal((await reopened.loadFlights())[0].remarks, "Saved locally");
   assert.equal((await reopened.loadFlights())[0].period, "Night");
   assert.equal((await reopened.loadProfile()).fullName, "Updated Pilot");
+  assert.equal((await reopened.loadCollection("sim-sessions", "owner-a")).length, 0);
+  await reopened.saveCollection("sim-sessions", [{ id: "s1" }], "owner-a");
+  await reopened.saveCollection("sim-sessions", [{ id: "s1" }, { id: "s2" }], "owner-a");
+  assert.equal((await loadSource("services/local-records.ts", { "expo-sqlite": sqlite }).loadCollection("sim-sessions", "owner-a")).length, 2);
+  assert.equal((await reopened.loadCollection("sim-sessions", "owner-b")).length, 0, "collections are kept per account");
 });

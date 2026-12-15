@@ -36,7 +36,7 @@ export function AircraftProvider({ children }: { children: ReactNode }) {
     const item: Aircraft = {
       id: "aircraft-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10), registration, make, model, variant,
       makeModelVariant: [make, model, variant].filter(Boolean).join(" / "), hours: 0,
-      category: input.category?.trim() ?? "", engineCategory: input.engineCategory?.trim() ?? "",
+      category: input.category?.trim() ?? "", engineCategory: input.engineCategory?.trim() ?? "", pilotOperation: input.pilotOperation ?? "Single-pilot",
       serialNumber: input.serialNumber?.trim() ?? "", yearModel: input.yearModel?.trim() ?? "",
       homeBase: input.homeBase?.trim() ?? "", maxOccupants: input.maxOccupants?.trim() ?? "", fuelType: input.fuelType?.trim() ?? "",
       registrationDate: input.registrationDate?.trim() ?? "", expiryDate: input.expiryDate?.trim() ?? "", createdAt: new Date().toISOString(),

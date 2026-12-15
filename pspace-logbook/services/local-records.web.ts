@@ -28,6 +28,17 @@ export async function saveFlight(flight: Flight, owner?: string): Promise<void> 
   if (!records.aircraft.some((item) => item.id === flight.aircraftId)) throw new Error("Select an existing aircraft.");
   records.flights.unshift(flight); write(records, owner);
 }
+export type CollectionName = "sim-sessions" | "endorsements" | "certifications";
+export type SettingName = CollectionName | "pilot-details";
+export async function loadSetting<T>(name: SettingName, owner: string): Promise<T | null> {
+  const value = globalThis.localStorage?.getItem(`${recordKey(owner)}:${name}`);
+  return value ? JSON.parse(value) : null;
+}
+export async function saveSetting<T>(name: SettingName, value: T, owner: string): Promise<void> {
+  globalThis.localStorage.setItem(`${recordKey(owner)}:${name}`, JSON.stringify(value));
+}
+export async function loadCollection<T>(name: CollectionName, owner: string): Promise<T[]> { return (await loadSetting<T[]>(name, owner)) ?? []; }
+export async function saveCollection<T>(name: CollectionName, items: readonly T[], owner: string): Promise<void> { await saveSetting(name, items, owner); }
 export async function loadProfile(owner?: string): Promise<LocalProfile | null> {
   const value = globalThis.localStorage?.getItem(owner ? `${recordKey(owner)}:profile` : "pspace-logbook.profile.v1");
   return value ? JSON.parse(value) : null;

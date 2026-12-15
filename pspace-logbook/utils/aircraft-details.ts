@@ -35,6 +35,7 @@ export function getAircraftDetails(aircraft: Aircraft): { label: string; value: 
     ["Variant", aircraft.variant],
     ["Aircraft Category", aircraft.category],
     ["Engine Category", aircraft.engineCategory],
+    ["Crew Requirement", aircraft.pilotOperation ?? "Single-pilot"],
     ["Serial Number", aircraft.serialNumber],
     ["Year Model", aircraft.yearModel],
     ["Home Base", aircraft.homeBase],
@@ -55,6 +56,8 @@ export function validateAircraftInput(input: AddAircraftInput, aircraft: readonl
   else if (aircraft.some((item) => item.registration.trim().toUpperCase() === registration)) errors.registration = "This aircraft registration is already saved.";
   if (!input.make.trim()) errors.make = "Enter the manufacturer / make.";
   if (!input.model.trim()) errors.model = "Enter the model.";
+  // Logbook column 5 records single-pilot time as SE or ME.
+  if (input.engineCategory !== "Single-Engine" && input.engineCategory !== "Multi-Engine") errors.engineCategory = "Choose single-engine or multi-engine.";
   const year = input.yearModel?.trim();
   if (year && (!/^\d{4}$/.test(year) || Number(year) === 0)) errors.yearModel = "Enter a four-digit year or leave it blank.";
   const occupants = input.maxOccupants?.trim();

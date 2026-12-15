@@ -40,6 +40,18 @@ export async function saveFlight(flight: Flight, owner?: string): Promise<void> 
   else await db.runAsync("INSERT INTO flights (id, aircraft_id, payload) VALUES (?, ?, ?)", flight.id, flight.aircraftId, JSON.stringify(flight));
 }
 
+export type CollectionName = "sim-sessions" | "endorsements" | "certifications";
+export type SettingName = CollectionName | "pilot-details";
+export async function loadSetting<T>(name: SettingName, owner: string): Promise<T | null> {
+  const row = await (await getDatabase()).getFirstAsync<{ payload: string }>("SELECT payload FROM settings WHERE key = ?", `${owner}:${name}`);
+  return row ? JSON.parse(row.payload) : null;
+}
+export async function saveSetting<T>(name: SettingName, value: T, owner: string): Promise<void> {
+  await (await getDatabase()).runAsync("INSERT INTO settings (key, payload) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET payload = excluded.payload", `${owner}:${name}`, JSON.stringify(value));
+}
+export async function loadCollection<T>(name: CollectionName, owner: string): Promise<T[]> { return (await loadSetting<T[]>(name, owner)) ?? []; }
+export async function saveCollection<T>(name: CollectionName, items: readonly T[], owner: string): Promise<void> { await saveSetting(name, items, owner); }
+
 export async function loadProfile(owner?: string): Promise<LocalProfile | null> {
   const row = await (await getDatabase()).getFirstAsync<{ payload: string }>("SELECT payload FROM settings WHERE key = ?", owner ? `${owner}:profile` : "profile");
   return row ? JSON.parse(row.payload) : null;

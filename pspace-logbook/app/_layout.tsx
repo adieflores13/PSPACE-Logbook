@@ -8,6 +8,7 @@ import { ActivityIndicator, View } from "react-native";
 import LocalDataGate from "@/components/local-data-gate";
 import { AircraftProvider } from "@/context/aircraft-context";
 import { FlightProvider } from "@/context/flight-context";
+import { LogbookRecordsProvider } from "@/context/logbook-records-context";
 import { ProfileProvider } from "@/context/profile-context";
 import { AuthProvider, useAuth } from "@/context/auth-context";
 
@@ -23,6 +24,7 @@ function AuthenticatedRouter() {
   return (
     <AircraftProvider key={session?.accountKey ?? "signed-out"}>
       <FlightProvider>
+        <LogbookRecordsProvider>
         <ProfileProvider>
           <ThemeProvider value={DefaultTheme}>
             <LocalDataGate>
@@ -40,6 +42,10 @@ function AuthenticatedRouter() {
                 <Stack.Screen name="flights" />
                 <Stack.Screen name="add_flight_entry" />
                 <Stack.Screen name="logbook" />
+                <Stack.Screen name="logbook_table" />
+                <Stack.Screen name="add_sim_session" />
+                <Stack.Screen name="countersign" />
+                <Stack.Screen name="pilot_details" />
                 <Stack.Screen name="profile" />
                 </Stack.Protected>
               </Stack>
@@ -47,6 +53,7 @@ function AuthenticatedRouter() {
             <StatusBar style="dark" />
           </ThemeProvider>
         </ProfileProvider>
+        </LogbookRecordsProvider>
       </FlightProvider>
     </AircraftProvider>
   );
