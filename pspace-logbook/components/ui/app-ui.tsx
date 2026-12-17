@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { ReactNode, useState } from "react";
+import React, { Children, cloneElement, isValidElement, ReactElement, ReactNode, useState } from "react";
 import { ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TouchableOpacity, useWindowDimensions, View, ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -19,7 +19,7 @@ export function AppScreen({ title, subtitle, tab, children, scroll = true, scrol
   const header = <View style={[styles.header, brand && styles.brandHeader]}>
     <View style={styles.headerRow}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={tab ? "Open menu" : "Go back"} style={styles.headerButton} onPress={tab ? () => setMenuVisible(true) : onBack ?? (() => router.canGoBack() ? router.back() : router.replace("/dashboardscreen/dashboard"))}>
-        <Ionicons name={tab ? "menu-outline" : "arrow-back"} size={24} color={palette.navy} />
+        <Ionicons name={tab ? "menu-outline" : "chevron-back"} size={26} color={palette.navy} />
       </TouchableOpacity>
       {brand ? <Image accessibilityLabel="PSPACE Logbook" source={require("@/assets/images/logo-with-map.png")} resizeMode="contain" style={styles.logo} /> : <Text style={[type.title, styles.title]}>{title}</Text>}
       <View style={styles.headerButton} />
@@ -47,10 +47,11 @@ export function AppScreen({ title, subtitle, tab, children, scroll = true, scrol
   );
 }
 
-export function AppButton({ label, onPress, variant = "primary", icon, disabled, loading, compact = false, pill = false }: { label: string; onPress: () => void; variant?: "primary" | "secondary" | "outline"; icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean; loading?: boolean; compact?: boolean; pill?: boolean }) {
+/** Text-only button. Buttons carry no icons; the label names the action. */
+export function AppButton({ label, onPress, variant = "primary", disabled, loading, compact = false, pill = false, fill = false }: { label: string; onPress: () => void; variant?: "primary" | "secondary" | "outline"; disabled?: boolean; loading?: boolean; compact?: boolean; pill?: boolean; fill?: boolean }) {
   const foreground = variant === "secondary" ? palette.surface : palette.navy;
-  return <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: !!disabled || !!loading }} activeOpacity={0.8} disabled={disabled || loading} onPress={onPress} style={[styles.button, variant === "primary" ? styles.primary : variant === "secondary" ? styles.secondary : styles.outline, compact && styles.compact, pill && { borderRadius: 24 }, (disabled || loading) && styles.disabled]}>
-    {loading ? <ActivityIndicator color={foreground} /> : icon && <Ionicons name={icon} size={20} color={foreground} />}
+  return <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: !!disabled || !!loading }} activeOpacity={0.8} disabled={disabled || loading} onPress={onPress} style={[styles.button, variant === "primary" ? styles.primary : variant === "secondary" ? styles.secondary : styles.outline, compact && styles.compact, pill && { borderRadius: 24 }, fill && styles.fill, (disabled || loading) && styles.disabled]}>
+    {loading && <ActivityIndicator color={foreground} />}
     <Text style={[type.label, styles.buttonLabel, { color: foreground, fontSize: 14 }]}>{label}</Text>
   </TouchableOpacity>;
 }
@@ -62,7 +63,11 @@ export function FormRow({ label, children }: { label: string; children: ReactNod
 }
 
 export function FormField({ label, error, layout = "stacked", ...props }: TextInputProps & { label: string; error?: string; layout?: "stacked" | "row" }) {
-  const input = <View style={styles.inputGroup}><TextInput accessibilityLabel={label} placeholderTextColor={palette.muted} numberOfLines={props.multiline ? undefined : 1} {...props} style={[styles.input, props.multiline && styles.multiline, props.style]} />{error && <Text style={styles.error}>{error}</Text>}</View>;
+  // Fields have no outline at rest; a navy ring shows which one has the keyboard.
+  const [focused, setFocused] = useState(false);
+  const input = <View style={styles.inputGroup}><TextInput accessibilityLabel={label} placeholderTextColor={palette.muted} numberOfLines={props.multiline ? undefined : 1} {...props}
+    onFocus={(event) => { setFocused(true); props.onFocus?.(event); }} onBlur={(event) => { setFocused(false); props.onBlur?.(event); }}
+    style={[styles.input, props.multiline && styles.multiline, focused && styles.focused, !!error && styles.invalid, props.style]} />{error && <Text style={styles.error}>{error}</Text>}</View>;
   return layout === "row" ? <FormRow label={label}>{input}</FormRow> : <View style={styles.field}><Text style={type.label}>{label}</Text>{input}</View>;
 }
 
@@ -74,6 +79,11 @@ export function SelectField({ label, value, onPress, disabled, layout = "stacked
 export function SectionHeading({ title, icon = "airplane-outline" }: { title: string; icon?: keyof typeof Ionicons.glyphMap }) {
   return <View style={styles.sectionHeading}><View style={styles.sectionIcon}><Ionicons name={icon} size={27} color={palette.navy} /></View><Text style={[type.heading, styles.sectionTitle]}>{title}</Text></View>;
 }
+/** Buttons side by side at equal width. Put Cancel first and the main action last. */
+export function ActionRow({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  // Buttons fill their cell so a label that wraps to two lines never leaves its neighbour shorter.
+  return <View style={[styles.actionRow, style]}>{Children.toArray(children).map((child, index) => <View key={index} style={styles.flex}>{isValidElement(child) && child.type === AppButton ? cloneElement(child as ReactElement<{ fill?: boolean }>, { fill: true }) : child}</View>)}</View>;
+}
 export function InfoBox({ children }: { children: ReactNode }) {
   return <View style={styles.info}><Ionicons name="information-circle-outline" size={20} color={palette.navy} /><Text style={[type.caption, styles.flex, { color: palette.navy }]}>{children}</Text></View>;
 }
@@ -83,7 +93,8 @@ export function EmptyState({ title, message, icon = "reader-outline" }: { title:
 export const appStyles = StyleSheet.create({ row: { flexDirection: "row", gap: 12 }, flex: { flex: 1 }, section: { gap: 16 }, card: surfaces.card, error: { ...type.caption, color: palette.danger }, centeredAction: { alignSelf: "center", minWidth: 160, width: "65%", maxWidth: 300 } });
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.surface }, muted: { backgroundColor: palette.background }, flex: { flex: 1 },
+  // Every screen uses the soft grey so white cards read as cards without outlines.
+  screen: { flex: 1, backgroundColor: palette.background }, muted: { backgroundColor: palette.background }, flex: { flex: 1 },
   viewport: { flex: 1, minHeight: 0, overflow: "hidden" }, scrollContent: { flexGrow: 1 },
   mapBackdrop: { position: "absolute", left: 0, right: 0, top: 0, height: 190, overflow: "hidden" },
   mapAmericas: { position: "absolute", width: 155, height: 220, top: -90, left: -65, tintColor: palette.navy, opacity: 0.08 },
@@ -96,10 +107,12 @@ const styles = StyleSheet.create({
   button: { minHeight: 48, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, borderWidth: 1 },
   buttonLabel: { flexShrink: 1, textAlign: "center" },
   compact: { alignSelf: "center", minWidth: 150, maxWidth: "100%" },
-  primary: { backgroundColor: palette.amber, borderColor: palette.accent }, secondary: { backgroundColor: palette.navy, borderColor: palette.navy, borderRadius: 24 }, outline: { borderColor: palette.navy, backgroundColor: palette.surface },
-  disabled: { opacity: 0.45 }, field: { gap: 7 },
+  primary: { backgroundColor: palette.amber, borderColor: palette.amber }, secondary: { backgroundColor: palette.navy, borderColor: palette.navy, borderRadius: 24 }, // "outline" keeps its name for callers but is now a tonal button: navy text on a light navy fill, no border.
+  outline: { borderColor: palette.tint, backgroundColor: palette.tint },
+  disabled: { opacity: 0.45 }, field: { gap: 7 }, actionRow: { flexDirection: "row", gap: 12 }, fill: { flexGrow: 1 },
   inputGroup: { minWidth: 0 },
-  input: { ...type.body, fontSize: 14, backgroundColor: palette.surface, minHeight: 48, borderWidth: 1, borderColor: palette.border, borderRadius: 5, paddingHorizontal: 11, paddingVertical: 10 },
+  input: { ...type.body, fontSize: 14, backgroundColor: palette.field, minHeight: 48, borderWidth: 1.5, borderColor: "transparent", borderRadius: 12, paddingHorizontal: 13, paddingVertical: 10 },
+  focused: { borderColor: palette.navy, backgroundColor: palette.surface }, invalid: { borderColor: palette.danger },
   multiline: { minHeight: 110, textAlignVertical: "top" }, error: { ...type.caption, color: palette.danger, marginTop: 5 },
   select: { flexDirection: "row", alignItems: "center", gap: 7 }, formRow: { flexDirection: "row", alignItems: "center", gap: 12 }, rowLabel: { width: 100, fontSize: 12, lineHeight: 18 }, stacked: { flexDirection: "column", gap: 7, alignItems: "stretch" },
   info: { backgroundColor: palette.info, borderRadius: 5, padding: 15, flexDirection: "row", gap: 12, alignItems: "flex-start" },

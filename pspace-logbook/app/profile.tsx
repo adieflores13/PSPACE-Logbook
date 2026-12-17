@@ -18,7 +18,7 @@ import { AppModal as Modal } from "@/components/ui/app-modal";
 import Svg, { Circle, Ellipse, Path } from "react-native-svg";
 
 import { AppButton, AppScreen, FormField, InfoBox } from "@/components/ui/app-ui";
-import { palette, surfaces, type } from "@/constants/ui";
+import { font, palette, surfaces, type } from "@/constants/ui";
 import { useRouter } from "expo-router";
 import { useFlights } from "@/context/flight-context";
 import { useLogbookRecords } from "@/context/logbook-records-context";
@@ -47,6 +47,21 @@ type MenuItem = {
   icon: keyof typeof Ionicons.glyphMap;
   onPress?: () => void;
 };
+
+const onNavyMuted = palette.onNavyMuted;
+
+/** A white card of rows split by hairlines, with a small caps label above it. */
+function MenuGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  const rows = React.Children.toArray(children);
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
+      <View style={styles.group}>
+        {rows.map((row, index) => <View key={index}>{index > 0 && <View style={styles.hairline} />}{row}</View>)}
+      </View>
+    </View>
+  );
+}
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
@@ -140,79 +155,88 @@ export default function ProfileScreen() {
     { label: "Flight Preference", icon: "layers-outline" },
     { label: "Security & Privacy", icon: "shield-checkmark-outline" },
   ];
-  const avatar = profile.profileImage
-    ? <Image source={{ uri: profile.profileImage }} style={styles.avatar} />
-    : <View style={styles.avatarClip}><CadetAvatar size={56} /></View>;
+  const account = menuItems.filter((item) => item.onPress);
+  const upcoming = menuItems.filter((item) => !item.onPress);
+  const goal = Math.min(100, Math.round(totalMinutes / (45 * 60) * 100));
+  const details = [profile.role === "instructor" ? "Instructor" : "Student", profile.academy].filter(Boolean).join(" · ");
+  const avatar = (
+    <View style={styles.avatarRing}>
+      {profile.profileImage ? <Image source={{ uri: profile.profileImage }} style={styles.avatar} /> : <View style={styles.avatarClip}><CadetAvatar size={60} /></View>}
+    </View>
+  );
+  const chevron = <Ionicons color={onNavyMuted} name="chevron-forward" size={20} />;
+  const ids = [profile.studentId && "Student ID " + profile.studentId, pilotDetails.licenceNumber && "Licence " + pilotDetails.licenceNumber].filter(Boolean).join(" · ");
 
   return (
     <AppScreen title="Profile" tab="profile" muted>
       {!!error && !isEditing && (
-        <View style={styles.menuList}>
+        <View style={styles.errorBlock}>
           <InfoBox>{error}</InfoBox>
           <AppButton label="Retry" variant="outline" onPress={() => { void reload(); }} loading={isLoading} />
         </View>
       )}
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel="Edit your profile"
-        accessibilityState={{ disabled: isLoading }}
-        disabled={isLoading}
-        style={[styles.profileCard, compact && styles.compactProfileCard]}
-        activeOpacity={0.8}
-        onPress={openEditModal}
-      >
-        {compact ? <View style={styles.profileTopRow}>{avatar}<Ionicons color={palette.muted} name="chevron-forward" size={20} /></View> : avatar}
-        <View style={compact ? styles.profileIdentity : styles.flex}>
-          <Text style={type.heading}>{profile.fullName}</Text>
-          {!!profile.email && <Text style={type.caption}>{profile.email}</Text>}
-          <Text style={type.caption}>{profile.role === "instructor" ? "Instructor" : "Student"}</Text>
-          {!!profile.studentId && <Text style={type.caption}>Student ID: {profile.studentId}</Text>}
-          {!!pilotDetails.licenceNumber && <Text style={type.caption}>Licence: {pilotDetails.licenceNumber}</Text>}
-          {!!profile.academy && <Text style={type.caption}>{profile.academy}</Text>}
-        </View>
-        {!compact && <Ionicons color={palette.muted} name="chevron-forward" size={20} />}
-      </TouchableOpacity>
-
-      <View style={styles.statsRow}>
-        <View style={styles.statBox}>
-          <Text style={styles.statValue}>{hours}</Text>
-          <Text style={type.caption}>Hours</Text>
-        </View>
-        <View style={styles.statBox}>
-          <Text style={styles.statValue}>{flights.length}</Text>
-          <Text style={type.caption}>Flights</Text>
-        </View>
-        <View style={styles.statBox}>
-          <Text style={styles.statValue}>{Math.min(100, Math.round(totalMinutes / (45 * 60) * 100))}%</Text>
-          <Text style={type.caption}>PPL goal</Text>
+      <View style={styles.header}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Edit your profile"
+          accessibilityState={{ disabled: isLoading }}
+          disabled={isLoading}
+          style={[styles.identity, compact && styles.compactIdentity]}
+          activeOpacity={0.8}
+          onPress={openEditModal}
+        >
+          {compact ? <View style={styles.identityTopRow}>{avatar}{chevron}</View> : avatar}
+          <View style={compact ? styles.compactIdentityText : styles.identityText}>
+            <Text style={styles.name}>{profile.fullName}</Text>
+            {!!details && <Text style={styles.onNavy}>{details}</Text>}
+            {!!profile.email && <Text style={styles.onNavy} numberOfLines={1}>{profile.email}</Text>}
+            {!!ids && <Text style={styles.onNavy}>{ids}</Text>}
+          </View>
+          {!compact && chevron}
+        </TouchableOpacity>
+        <View style={styles.stats}>
+          {[["Hours", hours], ["Flights", String(flights.length)], ["PPL goal", goal + "%"]].map(([label, value], index) => (
+            <View key={label} style={[styles.statCell, index > 0 && styles.statDivider]} accessible accessibilityLabel={label + ": " + value}>
+              <Text style={[styles.statValue, label === "PPL goal" && styles.statAccent]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+              <Text style={styles.statLabel}>{label}</Text>
+            </View>
+          ))}
         </View>
       </View>
 
-      <View style={styles.menuList}>
-        {menuItems.map((item) => {
-          const enabled = !!item.onPress && !isLoading;
-          return (
-            <TouchableOpacity
-              key={item.label}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !enabled }}
-              style={styles.menuRow}
-              activeOpacity={0.7}
-              disabled={!enabled}
-              onPress={item.onPress}
-            >
-              <Ionicons color={enabled ? palette.navy : palette.muted} name={item.icon} size={22} />
-              <View style={styles.flex}>
-                <Text style={[type.label, !enabled && styles.muted]}>{item.label}</Text>
-                {!item.onPress && <Text style={type.caption}>Coming soon</Text>}
-              </View>
-              {enabled && <Ionicons color={palette.muted} name="chevron-forward" size={20} />}
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      <MenuGroup title="Account">
+        {account.map((item) => (
+          <TouchableOpacity
+            key={item.label}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isLoading }}
+            style={styles.row}
+            activeOpacity={0.6}
+            disabled={isLoading}
+            onPress={item.onPress}
+          >
+            <View style={styles.iconBubble}><Ionicons color={palette.navy} name={item.icon} size={19} /></View>
+            <Text style={[type.label, styles.flex]}>{item.label}</Text>
+            <Ionicons color={palette.muted} name="chevron-forward" size={18} />
+          </TouchableOpacity>
+        ))}
+      </MenuGroup>
 
-      <AppButton label="Sign Out" variant="outline" icon="log-out-outline" onPress={() => { setLogoutError(""); setLogoutVisible(true); }} />
+      <MenuGroup title="Coming soon">
+        {upcoming.map((item) => (
+          <View key={item.label} style={styles.row} accessible accessibilityLabel={item.label + ", coming soon"}>
+            <View style={[styles.iconBubble, styles.iconBubbleMuted]}><Ionicons color={palette.muted} name={item.icon} size={19} /></View>
+            <Text style={[type.label, styles.muted, styles.flex]}>{item.label}</Text>
+            <View style={styles.soonPill}><Text style={styles.soonText}>Soon</Text></View>
+          </View>
+        ))}
+      </MenuGroup>
+
+      <View style={styles.group}>
+        <TouchableOpacity accessibilityRole="button" style={styles.signOut} activeOpacity={0.6} onPress={() => { setLogoutError(""); setLogoutVisible(true); }}>
+          <Text style={styles.signOutText}>Sign Out</Text>
+        </TouchableOpacity>
+      </View>
       <DecisionModal visible={logoutVisible} title="Sign out of Logbook?" description="Your aircraft and flights stay on this device, separate from other PSPACE accounts." icon="log-out-outline" primaryLabel="Sign Out" onPrimary={() => { setLogoutBusy(true); void signOut().catch((cause) => setLogoutError(cause.message)).finally(() => setLogoutBusy(false)); }} secondaryLabel="Cancel" onSecondary={() => setLogoutVisible(false)} loading={logoutBusy} error={logoutError} />
 
       <Modal animationType="slide" transparent statusBarStyle="dark" visible={isEditing} onRequestClose={closeEditModal}>
@@ -299,25 +323,43 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   muted: { color: palette.muted },
   error: { ...type.caption, color: palette.danger },
-  profileCard: { ...surfaces.card, flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 8, minHeight: 90 },
-  compactProfileCard: { flexDirection: "column", alignItems: "stretch" },
-  profileTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  profileIdentity: { minWidth: 0 },
-  avatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: palette.border },
-  avatarClip: { width: 56, height: 56, borderRadius: 28, overflow: "hidden" },
-  statsRow: { flexDirection: "row", gap: 10 },
-  statBox: { ...surfaces.card, flex: 1, minHeight: 90, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", gap: 6 },
-  statValue: { ...type.heading, fontSize: 20 },
-  menuList: { gap: 10 },
-  menuRow: { ...surfaces.card, borderColor: palette.navy, minHeight: 50, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  errorBlock: { gap: 10 },
+  header: { ...surfaces.navyBlock, marginTop: 8 },
+  identity: { flexDirection: "row", alignItems: "center", gap: 14 },
+  identityText: { flex: 1, minWidth: 0, gap: 2 },
+  compactIdentity: { flexDirection: "column", alignItems: "stretch" },
+  identityTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  compactIdentityText: { minWidth: 0, gap: 2 },
+  name: { fontFamily: font.bold, fontSize: 19, lineHeight: 25, color: palette.surface },
+  onNavy: { ...type.caption, color: onNavyMuted },
+  avatarRing: { width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: palette.amber, alignItems: "center", justifyContent: "center" },
+  avatar: { width: 60, height: 60, borderRadius: 30 },
+  avatarClip: { width: 60, height: 60, borderRadius: 30, overflow: "hidden" },
+  stats: { flexDirection: "row", borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.16)", paddingTop: 14 },
+  statCell: { flex: 1, minWidth: 0, alignItems: "center", gap: 2, paddingHorizontal: 6 },
+  statDivider: { borderLeftWidth: 1, borderLeftColor: "rgba(255,255,255,0.16)" },
+  statValue: { fontFamily: font.bold, fontSize: 22, lineHeight: 28, color: palette.surface, fontVariant: ["tabular-nums"] },
+  statAccent: { color: palette.amber },
+  statLabel: { ...type.caption, fontSize: 11, color: onNavyMuted },
+  section: { gap: 8 },
+  sectionTitle: { fontFamily: font.semibold, fontSize: 11, lineHeight: 16, letterSpacing: 1, textTransform: "uppercase", color: palette.muted, paddingHorizontal: 4 },
+  group: { backgroundColor: palette.surface, borderRadius: 14, overflow: "hidden" },
+  row: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
+  hairline: { height: StyleSheet.hairlineWidth, backgroundColor: palette.divider, marginLeft: 62 },
+  iconBubble: { width: 36, height: 36, borderRadius: 18, backgroundColor: palette.tint, alignItems: "center", justifyContent: "center" },
+  iconBubbleMuted: { backgroundColor: palette.soft },
+  soonPill: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: palette.soft },
+  soonText: { fontFamily: font.semibold, fontSize: 10, lineHeight: 14, color: palette.muted, letterSpacing: 0.4 },
+  signOut: { minHeight: 52, alignItems: "center", justifyContent: "center" },
+  signOutText: { fontFamily: font.semibold, fontSize: 14, color: palette.danger },
   modalOverlay: { flex: 1, backgroundColor: "rgba(3,36,81,0.45)", justifyContent: "flex-end" },
-  modalContent: { backgroundColor: palette.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: "90%" },
+  modalContent: { backgroundColor: palette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: "90%" },
   modalScroll: { padding: 20, gap: 18 },
   modalHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
   iconButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   photoSection: { alignItems: "center", gap: 12 },
   imagePicker: { width: 100, height: 100 },
-  avatarEdit: { width: 100, height: 100, borderRadius: 50, borderWidth: 3, borderColor: palette.border },
+  avatarEdit: { width: 100, height: 100, borderRadius: 50 },
   cameraBadge: { position: "absolute", bottom: 0, right: 0, backgroundColor: palette.navy, width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: palette.surface },
   buttonRow: { flexDirection: "row", gap: 12 },
 });

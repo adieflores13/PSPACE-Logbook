@@ -90,5 +90,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { flex: 1, gap: 4 },
   deleted: { color: palette.danger },
-  details: { marginTop: 14, paddingTop: 14, gap: 12, borderTopWidth: 1, borderTopColor: palette.border },
+  details: { marginTop: 14, paddingTop: 14, gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.divider },
 });

@@ -5,12 +5,12 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
-import { AppButton, AppScreen } from "@/components/ui/app-ui";
+import { ActionRow, AppButton, AppScreen } from "@/components/ui/app-ui";
 import FiveIconNav from "@/components/layout/five-icon-nav";
-import { font, palette, type } from "@/constants/ui";
+import { font, palette, surfaces, type } from "@/constants/ui";
 import { getFlightTotals, useFlights } from "@/context/flight-context";
 import { useProfile } from "@/context/profile-context";
-import { formatHours } from "@/utils/flight-format";
+import { formatFlightDate, formatHours } from "@/utils/flight-format";
 import { getDashboardLayout } from "@/utils/dashboard-layout";
 
 const GOALS = [
@@ -20,6 +20,34 @@ const GOALS = [
 ] as const;
 type Goal = typeof GOALS[number] & { minutes: number; remaining: number; percentage: number };
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+/** Secondary text on navy: navy-tinted, 8.7:1 against #032451. */
+const onNavyMuted = palette.onNavyMuted;
+
+function Summary({ name, image, minutes, nightMinutes, count, lastDate, onAddFlight, onAddSim }: { name: string; image?: string | null; minutes: number; nightMinutes: number; count: number; lastDate?: string; onAddFlight: () => void; onAddSim: () => void }) {
+  return <View style={styles.summary}>
+    <View style={styles.welcome}>
+      <View style={styles.avatar}>{image ? <Image source={{ uri: image }} style={styles.avatarImage} /> : <Ionicons name="person" size={20} color={palette.navy} />}</View>
+      <Text style={styles.greeting} numberOfLines={1}>Welcome, {name}</Text>
+    </View>
+    {count ? <>
+      <View accessible accessibilityLabel={`${formatHours(minutes)} total flight hours`}>
+        <Text style={styles.totalValue}>{formatHours(minutes)}</Text>
+        <Text style={styles.totalUnit}>total flight hours</Text>
+      </View>
+      <View style={styles.stats}>
+        {[["Flights", String(count)], ["Night", formatHours(nightMinutes) + " hrs"], ["Last flight", lastDate ? formatFlightDate(lastDate) : "—"]].map(([label, value], index) =>
+          <View key={label} style={[styles.statCell, index > 0 && styles.statDivider]} accessible accessibilityLabel={`${label}: ${value}`}>
+            <Text style={styles.statLabel}>{label}</Text>
+            <Text style={styles.statText} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+          </View>)}
+      </View>
+    </> : <View style={styles.firstFlight}>
+      <Text accessibilityRole="header" style={styles.firstTitle}>Log your first flight</Text>
+      <Text style={styles.firstBody}>Your total hours and licence progress fill in from the flights you save.</Text>
+    </View>}
+    <ActionRow><AppButton variant="outline" label="Add Sim Session" onPress={onAddSim} /><AppButton label="Add Flight" onPress={onAddFlight} /></ActionRow>
+  </View>;
+}
 
 function GoalIcon({ id, size }: { id: Goal["id"]; size: number }) {
   if (id === "night") return <Ionicons name="moon" size={size} color={palette.navy} />;
@@ -45,7 +73,7 @@ function ProgressRing({ goal }: { goal: Goal }) {
   const size = 196, stroke = 14, radius = (size - stroke) / 2, circumference = 2 * Math.PI * radius;
   useEffect(() => { const animation = Animated.timing(progress, { toValue: goal.percentage / 100, duration: 700, useNativeDriver: false }); animation.start(); return () => animation.stop(); }, [progress, goal.percentage]);
   return <View style={styles.ring} accessible accessibilityRole="progressbar" accessibilityLabel={goal.title + " progress"} accessibilityValue={{ min: 0, max: 100, now: goal.percentage }}>
-    <Svg width={size} height={size}><Defs><LinearGradient id="ringGradient" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#98A4AE" /><Stop offset="0.8" stopColor={palette.navy} /></LinearGradient></Defs><Circle cx={size / 2} cy={size / 2} r={radius} stroke="#E8E8FF" strokeWidth={stroke} fill="none" /><AnimatedCircle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="url(#ringGradient)" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={progress.interpolate({ inputRange: [0, 1], outputRange: [circumference, 0] })} rotation="-90" origin={`${size / 2}, ${size / 2}`} /></Svg>
+    <Svg width={size} height={size}><Defs><LinearGradient id="ringGradient" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={palette.amber} /><Stop offset="0.8" stopColor={palette.navy} /></LinearGradient></Defs><Circle cx={size / 2} cy={size / 2} r={radius} stroke="#E3E8EF" strokeWidth={stroke} fill="none" /><AnimatedCircle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="url(#ringGradient)" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={progress.interpolate({ inputRange: [0, 1], outputRange: [circumference, 0] })} rotation="-90" origin={`${size / 2}, ${size / 2}`} /></Svg>
     <View style={styles.ringCenter}>{goal.id === "night" && <Ionicons name="moon" size={26} color={palette.navy} />}<Text style={styles.ringValue} numberOfLines={1} adjustsFontSizeToFit>{formatHours(goal.minutes)}/{goal.target}</Text><Text style={styles.ringUnit}>Hours</Text><Text style={styles.ringPercent}>{goal.percentage}% Complete</Text></View>
   </View>;
 }
@@ -53,7 +81,7 @@ function GoalProgress({ goal, onClose, onAction }: { goal: Goal | null; onClose:
   const insets = useSafeAreaInsets();
   if (!goal) return null;
   return <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}><View style={[styles.progressPage, { paddingTop: insets.top }]}>
-    <View style={styles.progressHeader}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Close progress" onPress={onClose} style={styles.close}><Ionicons name="arrow-back" size={24} color={palette.navy} /></TouchableOpacity><Text style={styles.progressTitle}>{goal.title} Progress</Text><View style={styles.close} /></View>
+    <View style={styles.progressHeader}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Close progress" onPress={onClose} style={styles.close}><Ionicons name="chevron-back" size={26} color={palette.navy} /></TouchableOpacity><Text style={styles.progressTitle}>{goal.title} Progress</Text><View style={styles.close} /></View>
     <ScrollView contentContainerStyle={styles.progressContent} showsVerticalScrollIndicator={false}>
       <ProgressRing goal={goal} />
       <View style={styles.statRow}>{[{ label: "Target", value: String(goal.target), unit: goal.id === "night" ? "Night hours" : "Total hours" }, { label: "Current", value: formatHours(goal.minutes), unit: "Hours" }, { label: "Remaining", value: formatHours(goal.remaining), unit: "Hours" }].map((item) => <View style={styles.stat} key={item.label}><Text style={type.label}>{item.label}</Text><Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>{item.value}</Text><Text style={type.label}>{item.unit}</Text></View>)}</View>
@@ -74,24 +102,33 @@ export default function DashboardScreen() {
   const [selectedId, setSelectedId] = useState<Goal["id"] | null>(null);
   const goals: Goal[] = GOALS.map((goal) => { const minutes = goal.id === "night" ? totals.nightMinutes : totals.minutes; return { ...goal, minutes, remaining: Math.max(0, goal.target * 60 - minutes), percentage: Math.min(100, Math.round(minutes / (goal.target * 60) * 100)) }; });
   const selected = goals.find((goal) => goal.id === selectedId) ?? null;
-  return <AppScreen title="Dashboard" brand scrollHeader contentStyle={layout.compact ? styles.compactContent : undefined} subtitle="Your flight hours and training progress at a glance." tab="dashboard">
-    <View style={styles.welcome}><View style={styles.avatar}>{profile.profileImage ? <Image source={{ uri: profile.profileImage }} style={styles.avatarImage} /> : <Ionicons name="person" size={21} color={palette.navy} />}</View><View style={styles.flex}><Text style={type.label}>Welcome,</Text><Text style={type.label}>{profile.fullName}!</Text></View></View>
+  const lastDate = flights.reduce<string | undefined>((latest, flight) => !latest || flight.date > latest ? flight.date : latest, undefined);
+  return <AppScreen title="Dashboard" brand muted scrollHeader contentStyle={layout.compact ? styles.compactContent : undefined} subtitle="Your flight hours and training progress at a glance." tab="dashboard">
+    <Summary name={profile.fullName} image={profile.profileImage} minutes={totals.minutes} nightMinutes={totals.nightMinutes} count={flights.length} lastDate={lastDate} onAddFlight={() => router.push("/add_flight_entry")} onAddSim={() => router.push("/add_sim_session")} />
     {goals.map((goal) => <GoalCard key={goal.id} goal={goal} {...layout} onPress={() => setSelectedId(goal.id)} />)}
     <Text style={styles.reference}>Personal training targets · calculated from your saved flights</Text>
     <GoalProgress goal={selected} onClose={() => setSelectedId(null)} onAction={() => { setSelectedId(null); router.push(selected?.id === "night" ? "/add_flight_entry?period=Night" : "/logbook"); }} />
   </AppScreen>;
 }
 const styles = StyleSheet.create({
-  flex: { flex: 1 }, welcome: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 2 }, avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: palette.soft, alignItems: "center", justifyContent: "center" }, avatarImage: { width: 36, height: 36, borderRadius: 18 },
+  flex: { flex: 1 }, welcome: { flexDirection: "row", alignItems: "center", gap: 10 }, avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: palette.soft, alignItems: "center", justifyContent: "center" }, avatarImage: { width: 36, height: 36, borderRadius: 18 },
+  summary: surfaces.navyBlock,
+  greeting: { ...type.label, color: palette.surface, flex: 1 },
+  totalValue: { fontFamily: font.bold, fontSize: 44, lineHeight: 50, letterSpacing: -1, color: palette.surface, fontVariant: ["tabular-nums"] },
+  totalUnit: { ...type.caption, fontSize: 13, color: onNavyMuted },
+  stats: { flexDirection: "row", borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.16)", paddingTop: 14 },
+  statCell: { flex: 1, minWidth: 0, gap: 2, paddingHorizontal: 10 }, statDivider: { borderLeftWidth: 1, borderLeftColor: "rgba(255,255,255,0.16)" },
+  statLabel: { ...type.caption, fontSize: 11, color: onNavyMuted }, statText: { fontFamily: font.semibold, fontSize: 16, lineHeight: 22, color: palette.surface },
+  firstFlight: { gap: 6 }, firstTitle: { fontFamily: font.bold, fontSize: 24, lineHeight: 30, color: palette.surface }, firstBody: { ...type.body, color: onNavyMuted },
   close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  goalCard: { flexShrink: 0, backgroundColor: palette.surface, borderWidth: 1, borderColor: "#DBDEE2", borderRadius: 9, padding: 14, gap: 12, shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  goalCard: { flexShrink: 0, backgroundColor: palette.surface, borderRadius: 14, padding: 16, gap: 12 },
   compactCard: { padding: 12, gap: 10 }, compactContent: { paddingHorizontal: 14, gap: 12 },
   cardRow: { flexDirection: "row", alignItems: "center", gap: 10 }, icon: { width: 44, flexShrink: 0, alignItems: "center" }, compactIcon: { width: 36 }, pilot: { borderRadius: 24, backgroundColor: palette.navy, justifyContent: "center", alignItems: "center" },
   details: { flex: 1, minWidth: 0, gap: 4 }, cardHeading: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 8, marginBottom: 6 }, cardTitle: { ...type.heading, fontSize: 17, flexGrow: 1, flexShrink: 1 }, dataLabel: { ...type.caption }, dataValue: { fontFamily: font.medium }, cardPercentage: { alignSelf: "flex-end", flexShrink: 0 },
-  percentage: { ...type.title, fontSize: 24 }, track: { height: 11, backgroundColor: "#CDCDCD", borderRadius: 8, overflow: "hidden" }, fill: { height: "100%", backgroundColor: palette.navy, borderRadius: 8 },
+  percentage: { ...type.title, fontSize: 24 }, track: { height: 11, backgroundColor: "#E3E8EF", borderRadius: 8, overflow: "hidden" }, fill: { height: "100%", backgroundColor: palette.amber, borderRadius: 8 },
   reference: { ...type.caption, fontSize: 11, textAlign: "center" }, progressPage: { flex: 1, backgroundColor: palette.surface },
   progressHeader: { flexDirection: "row", alignItems: "center", padding: 10 }, progressTitle: { ...type.label, fontSize: 15, flex: 1, textAlign: "center" },
   progressContent: { padding: 16, paddingTop: 30, gap: 32, flexGrow: 1, alignItems: "center" }, ring: { width: 196, height: 196, justifyContent: "center", alignItems: "center", marginBottom: 15 },
   ringCenter: { position: "absolute", width: 158, alignItems: "center", gap: 4 }, ringValue: { ...type.title, fontSize: 30 }, ringUnit: { ...type.label, letterSpacing: 1 }, ringPercent: { ...type.caption, marginTop: 4 },
-  statRow: { flexDirection: "row", width: "100%", gap: 8 }, stat: { flex: 1, borderWidth: 1.5, borderColor: palette.border, borderRadius: 10, minHeight: 142, alignItems: "center", justifyContent: "space-between", paddingVertical: 16, paddingHorizontal: 4 }, statValue: { ...type.title, fontSize: 35, lineHeight: 44 }, goalCaption: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 10 },
+  statRow: { flexDirection: "row", width: "100%", gap: 8 }, stat: { flex: 1, backgroundColor: palette.background, borderRadius: 14, minHeight: 142, alignItems: "center", justifyContent: "space-between", paddingVertical: 16, paddingHorizontal: 4 }, statValue: { ...type.title, fontSize: 35, lineHeight: 44 }, goalCaption: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 10 },
 });

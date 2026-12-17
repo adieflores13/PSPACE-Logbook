@@ -73,7 +73,12 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     flexShrink: 0,
     zIndex: 1,
-    elevation: 3,
+    // Lifted off the content: Android uses elevation, iOS the upward shadow.
+    elevation: 16,
+    shadowColor: palette.navy,
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: -4 },
   },
   item: { flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 2, alignItems: "center", justifyContent: "center", gap: 4 },
   label: { ...type.caption, fontSize: 10, lineHeight: 14, color: MUTED, textAlign: "center", width: "100%" },

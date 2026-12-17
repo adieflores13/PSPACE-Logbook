@@ -23,5 +23,5 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(3,36,81,0.5)" },
   sheet: { backgroundColor: palette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, maxHeight: "80%", width: "100%", maxWidth: 600, alignSelf: "center" },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 12 }, close: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
-  option: { minHeight: 66, flexDirection: "row", alignItems: "center", paddingVertical: 14, borderTopWidth: 1, borderTopColor: palette.border, gap: 12 }, flex: { flex: 1 },
+  option: { minHeight: 66, flexDirection: "row", alignItems: "center", paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.divider, gap: 12 }, flex: { flex: 1 },
 });

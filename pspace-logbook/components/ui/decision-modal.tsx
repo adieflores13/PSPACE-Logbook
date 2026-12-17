@@ -3,7 +3,7 @@ import React, { ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppModal as Modal } from "@/components/ui/app-modal";
-import { AppButton } from "@/components/ui/app-ui";
+import { ActionRow, AppButton } from "@/components/ui/app-ui";
 import { palette, type } from "@/constants/ui";
 import { isCompactWidth } from "@/utils/responsive-layout";
 
@@ -27,7 +27,7 @@ export function DecisionModal({ visible, title, description, children, icon = "a
         </View>
         {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
       </ScrollView>
-      <View style={styles.actions}><AppButton pill variant="secondary" label={primaryLabel} onPress={onPrimary} loading={loading} />{secondaryLabel && <AppButton pill variant="outline" label={secondaryLabel} onPress={() => onSecondary?.()} disabled={loading} />}</View>
+      <ActionRow style={styles.actions}>{secondaryLabel && <AppButton pill variant="outline" label={secondaryLabel} onPress={() => onSecondary?.()} disabled={loading} />}<AppButton pill variant="secondary" label={primaryLabel} onPress={onPrimary} loading={loading} /></ActionRow>
     </View></View>
   </Modal>;
 }
@@ -38,5 +38,5 @@ const styles = StyleSheet.create({
   circle: { backgroundColor: palette.soft, width: "100%", maxWidth: 280, minHeight: 260, borderRadius: 160, alignItems: "center", justifyContent: "center", padding: 22, gap: 10 },
   warning: { backgroundColor: "#FFF0D7" }, success: { backgroundColor: palette.soft },
   compactCircle: { minHeight: 200, padding: 16 },
-  title: { ...type.heading, fontSize: 18, lineHeight: 24, textAlign: "center" }, description: { ...type.caption, textAlign: "center" }, actions: { alignSelf: "stretch", flexShrink: 0, gap: 12, paddingHorizontal: 20, paddingBottom: 24 }, error: { ...type.body, color: palette.danger },
+  title: { ...type.heading, fontSize: 18, lineHeight: 24, textAlign: "center" }, description: { ...type.caption, textAlign: "center" }, actions: { alignSelf: "stretch", flexShrink: 0, paddingHorizontal: 20, paddingBottom: 24 }, error: { ...type.body, color: palette.danger },
 });

@@ -3,7 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import React, { createContext, ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { AppButton } from "@/components/ui/app-ui";
+import { ActionRow, AppButton } from "@/components/ui/app-ui";
 import { palette, surfaces, type } from "@/constants/ui";
 import { useAuth } from "@/context/auth-context";
 import { loadSetting, saveSetting } from "@/services/local-records";
@@ -83,14 +83,17 @@ export function AgreementGate({ owner, children }: { owner: string; children: Re
         <Text style={type.caption}>{session?.user.email}</Text>
         {status === "failed" ? <>
           <Text accessibilityRole="alert" style={type.body}>We could not check the agreement saved on this device.</Text>
-          <AppButton label="Try Again" onPress={() => setStatus("checking")} disabled={!!busy} />
         </> : <>
           <Text style={type.body}>Read and check all three sections to continue. Your choice is saved for this account on this device.</Text>
           <Clauses selected={selected} disabled={!!busy} toggle={(id) => setSelected((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id])} />
-          <AppButton label="Accept and Continue" disabled={!allChecked(selected) || !!busy} loading={busy === "accept"} onPress={() => { void decide("accept"); }} />
         </>}
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-        <AppButton label="Decline and Sign Out" variant="outline" disabled={!!busy} loading={busy === "decline"} onPress={() => { void decide("decline"); }} />
+        <ActionRow>
+          <AppButton label="Decline and Sign Out" variant="outline" disabled={!!busy} loading={busy === "decline"} onPress={() => { void decide("decline"); }} />
+          {status === "failed"
+            ? <AppButton label="Try Again" onPress={() => setStatus("checking")} disabled={!!busy} />
+            : <AppButton label="Accept and Continue" disabled={!allChecked(selected) || !!busy} loading={busy === "accept"} onPress={() => { void decide("accept"); }} />}
+        </ActionRow>
       </ScrollView>}
   </SafeAreaView>;
 }
@@ -100,7 +103,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { width: "100%", maxWidth: 620, alignSelf: "center", padding: 20, gap: 14 },
   section: { gap: 10 },
-  checked: { borderColor: palette.navy },
-  check: { flexDirection: "row", gap: 12, alignItems: "center", minHeight: 48, paddingTop: 10, borderTopWidth: 1, borderTopColor: palette.border },
+  // A checked section turns navy-tinted, since cards no longer carry an outline to recolour.
+  checked: { backgroundColor: palette.tint },
+  check: { flexDirection: "row", gap: 12, alignItems: "center", minHeight: 48, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.divider },
   error: { ...type.body, color: palette.danger },
 });

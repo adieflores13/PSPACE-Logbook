@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import React, { useRef, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { palette, type } from "@/constants/ui";
@@ -39,22 +38,20 @@ export function RecordActions({ label, summary, onEdit, onDelete, blocked, disab
     <View style={styles.row}>
       <TouchableOpacity accessibilityRole="button" style={[styles.action, disabled && styles.disabled]} disabled={disabled || busy}
         onPress={checking ? () => { setConfirm(false); setError(""); } : onEdit}>
-        <Ionicons name={checking ? "arrow-back" : "create-outline"} size={18} color={palette.navy} />
         <Text style={styles.label}>{checking ? "Keep " + label : "Edit " + label}</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" disabled={!!blocked || disabled || busy}
         style={[styles.action, checking && styles.danger, (!!blocked || disabled) && styles.disabled]}
         onPress={checking ? () => { void remove(); } : () => setConfirm(true)}>
-        <Ionicons name="trash-outline" size={18} color={checking ? palette.surface : palette.danger} />
         <Text style={[styles.label, { color: checking ? palette.surface : palette.danger }]}>{busy ? "Deleting..." : checking ? "Delete " + label : "Delete"}</Text>
       </TouchableOpacity>
     </View>
   </View>;
 }
 const styles = StyleSheet.create({
-  panel: { gap: 10, borderRadius: 9, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, padding: 10 },
+  panel: { gap: 10, borderRadius: 14, backgroundColor: palette.surface, padding: 12 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  action: { flexBasis: 116, flexGrow: 1, minHeight: 46, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderRadius: 6, padding: 6, backgroundColor: palette.soft },
+  action: { flexBasis: 116, flexGrow: 1, minHeight: 46, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderRadius: 12, padding: 6, backgroundColor: palette.soft },
   danger: { backgroundColor: palette.danger },
   disabled: { opacity: 0.45 },
   label: { ...type.label, textAlign: "center", flexShrink: 1 },

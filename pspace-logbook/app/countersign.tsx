@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
-import { AppButton, AppScreen, EmptyState, FormField, InfoBox, SelectField } from "@/components/ui/app-ui";
+import { ActionRow, AppButton, AppScreen, EmptyState, FormField, InfoBox, SelectField } from "@/components/ui/app-ui";
 import { DecisionModal } from "@/components/ui/decision-modal";
 import { RecordActions } from "@/components/record-actions";
 import { SelectionSheet } from "@/components/ui/selection-sheet";
@@ -129,7 +129,7 @@ export default function CountersignScreen() {
     </View>
     <InfoBox>{KIND_HELP[kind]}. Hand the device to the signer. The countersignature is added to column 12 of this entry.</InfoBox>
     {error && !reviewing ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-    <View style={styles.actions}><AppButton compact label="Save Countersignature" disabled={saving || inking} onPress={review} /><AppButton compact label="Cancel" variant="outline" disabled={saving || inking} onPress={() => router.back()} /></View>
+    <ActionRow style={styles.actions}><AppButton label="Cancel" variant="outline" disabled={saving || inking} onPress={() => router.back()} /><AppButton label="Save Countersignature" disabled={saving || inking} onPress={review} /></ActionRow>
     <SelectionSheet visible={picker !== null}
       title={picker === "kind" ? "Endorsement" : picker === "role" ? "Signed by" : "Form of operation"}
       selected={picker === "kind" ? kind : picker === "role" ? signerRole : operationForm}

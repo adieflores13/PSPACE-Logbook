@@ -58,7 +58,7 @@ export default function FlightDetailsSheet({ flight, onClose }: { flight: Flight
           <View style={styles.details}>{details.map(([icon, label, value]) => <View style={[styles.detail, width >= 440 && fontScale <= 1.2 && label !== "Remarks" && styles.half]} key={label}><Ionicons name={icon} size={22} color={palette.surface} /><View style={styles.flex}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value || "Not provided"}</Text></View></View>)}</View>
         </ScrollView>
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-          <View style={{ flexGrow: 1, flexBasis: 162 * fontScale }}><AppButton label="Countersign" icon="create-outline" variant="outline" onPress={countersign} /></View>
+          <View style={{ flexGrow: 1, flexBasis: 162 * fontScale }}><AppButton label="Countersign" variant="outline" onPress={countersign} /></View>
           <View style={{ flexGrow: 1, flexBasis: 90 * fontScale }}><AppButton label="Close" onPress={onClose} /></View>
         </View>
       </View>
@@ -67,7 +67,7 @@ export default function FlightDetailsSheet({ flight, onClose }: { flight: Flight
 }
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(3,36,65,0.75)" },
-  sheet: { backgroundColor: palette.navy, width: "100%", maxWidth: 620, alignSelf: "center", borderTopLeftRadius: 18, borderTopRightRadius: 18, overflow: "hidden", borderWidth: 1.5, borderColor: palette.border },
+  sheet: { backgroundColor: palette.navy, width: "100%", maxWidth: 620, alignSelf: "center", borderTopLeftRadius: 18, borderTopRightRadius: 18, overflow: "hidden" },
   header: { backgroundColor: palette.surface, paddingLeft: 16, paddingRight: 6, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, date: { flexDirection: "row", flex: 1, minWidth: 0, gap: 10, alignItems: "center" }, dateText: { flexShrink: 1 }, close: { width: 48, height: 48, justifyContent: "center", alignItems: "center" },
   content: { paddingHorizontal: 18, paddingBottom: 12 }, summary: { paddingVertical: 18, gap: 16, borderBottomWidth: 1, borderBottomColor: "#62758B" }, heading: { ...type.heading, color: palette.surface },
   aircraftRow: { flexDirection: "row", alignItems: "center", gap: 10 }, aircraftType: { ...type.label, color: palette.amber, fontSize: 15 }, registration: { ...type.body, color: palette.surface, fontSize: 14 },

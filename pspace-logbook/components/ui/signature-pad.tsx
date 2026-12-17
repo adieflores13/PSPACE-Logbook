@@ -75,7 +75,8 @@ export function SignaturePad({ label, value, onChange, onDrawingChange, disabled
 const styles = StyleSheet.create({
   wrapper: { alignSelf: "stretch" }, labelRow: { flexDirection: "row", alignItems: "center", gap: 8 }, label: { flex: 1 }, clear: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
   active: { borderColor: palette.navy },
-  pad: { width: "100%", aspectRatio: SIGNATURE_WIDTH / SIGNATURE_HEIGHT, borderWidth: 1, borderColor: palette.border, borderRadius: 5, backgroundColor: palette.surface, overflow: "hidden" },
-  hint: { ...type.caption, position: "absolute", left: 12, top: 10 }, baseline: { position: "absolute", left: 16, right: 16, bottom: "28%", borderBottomWidth: 1, borderBottomColor: palette.border, borderStyle: "dashed" },
+  // Filled like the other fields; the ring appears only while drawing (see active).
+  pad: { width: "100%", aspectRatio: SIGNATURE_WIDTH / SIGNATURE_HEIGHT, borderWidth: 1.5, borderColor: "transparent", borderRadius: 12, backgroundColor: palette.field, overflow: "hidden" },
+  hint: { ...type.caption, position: "absolute", left: 12, top: 10 }, baseline: { position: "absolute", left: 16, right: 16, bottom: "28%", borderBottomWidth: 1, borderBottomColor: palette.muted, borderStyle: "dashed" },
   muted: { color: palette.muted }, disabled: { opacity: 0.45 },
 });

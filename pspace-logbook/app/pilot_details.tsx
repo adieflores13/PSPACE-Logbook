@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
-import { AppButton, AppScreen, FormField, InfoBox } from "@/components/ui/app-ui";
+import { ActionRow, AppButton, AppScreen, FormField, InfoBox } from "@/components/ui/app-ui";
 import { DateField } from "@/components/ui/date-field";
 import { DecisionModal } from "@/components/ui/decision-modal";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -76,11 +76,11 @@ export default function PilotDetailsScreen() {
       </>}
     </View>
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-    <View style={styles.actions}><AppButton compact label="Save Details" onPress={() => { void save(); }} loading={saving} disabled={inking} /><AppButton compact label="Cancel" variant="outline" disabled={saving || inking} onPress={() => router.back()} /></View>
+    <ActionRow style={styles.actions}><AppButton label="Cancel" variant="outline" disabled={saving || inking} onPress={() => router.back()} /><AppButton label="Save Details" onPress={() => { void save(); }} loading={saving} disabled={inking} /></ActionRow>
     <DecisionModal visible={guard.visible} title="Discard unsaved changes?" description="Your pilot details and signature changes have not been saved." tone="warning" icon="warning-outline" primaryLabel="Keep Editing" onPrimary={guard.keepEditing} secondaryLabel="Discard Changes" onSecondary={guard.discard} onDismiss={guard.keepEditing} />
   </AppScreen>;
 }
 const styles = StyleSheet.create({
-  section: { gap: 12 }, history: { gap: 4, borderTopWidth: 1, borderTopColor: palette.border, paddingTop: 10 },
+  section: { gap: 12 }, history: { gap: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.divider, paddingTop: 10 },
   actions: { gap: 12, marginTop: 4 }, error: { ...type.body, color: palette.danger },
 });

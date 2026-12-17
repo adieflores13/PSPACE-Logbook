@@ -4,9 +4,9 @@ import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "r
 import { useRouter } from "expo-router";
 import FlightCard from "@/components/flight-card";
 import FlightDetailsSheet from "@/components/flight-details-sheet";
-import { AppButton, AppScreen, EmptyState, SelectField } from "@/components/ui/app-ui";
+import { ActionRow, AppButton, AppScreen, EmptyState, SelectField } from "@/components/ui/app-ui";
 import { SelectionSheet } from "@/components/ui/selection-sheet";
-import { palette, surfaces, type } from "@/constants/ui";
+import { font, palette, surfaces, type } from "@/constants/ui";
 import { useAircraft } from "@/context/aircraft-context";
 import { Flight, getFlightTotals, useFlights } from "@/context/flight-context";
 import { isCompactWidth } from "@/utils/responsive-layout";
@@ -49,15 +49,21 @@ export default function LogbookScreen() {
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)), [flights, simSessions, month, aircraftId]);
 
   return <AppScreen title="Logbook" subtitle="Your flight journal, totals and flying history." tab="logbook">
-    <View style={styles.metrics}>{headline.map((metric) => <View key={metric.label} style={[surfaces.card, styles.metric]}><Text style={styles.metricValue}>{metric.value}</Text><Text style={type.caption}>{metric.label}</Text></View>)}</View>
+    <View style={surfaces.navyBlock}>
+      <View accessible accessibilityLabel={`${headline[0].value} ${headline[0].label}`}>
+        <Text style={styles.totalValue}>{headline[0].value}</Text>
+        <Text style={styles.onNavy}>{headline[0].label.toLowerCase()}</Text>
+      </View>
+      <View style={styles.stats}>{headline.slice(1).map((metric, index) => <View key={metric.label} style={[styles.statCell, index > 0 && styles.statDivider]} accessible accessibilityLabel={`${metric.label}: ${metric.value}`}><Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>{metric.value}</Text><Text style={styles.statLabel}>{metric.label}</Text></View>)}</View>
+    </View>
     <View style={[surfaces.card, styles.categories]}>
-      <Text style={type.label}>Lifetime totals by category</Text>
+      <Text style={styles.cardTitle}>Lifetime totals by category</Text>
       <View style={styles.categoryGrid}>{categories.map(([label, minutes]) => <View key={label} style={styles.category}><Text style={type.caption}>{label}</Text><Text style={styles.categoryValue}>{formatClockDuration(minutes)}</Text></View>)}</View>
     </View>
-    <View style={[styles.actions, compact && styles.stackedFilters]}>
-      <View style={!compact && styles.flex}><AppButton label="Logbook Table" icon="grid-outline" variant="outline" onPress={() => router.push("/logbook_table")} /></View>
-      <View style={!compact && styles.flex}><AppButton label="Export PDF" icon="document-text-outline" variant="outline" onPress={() => { void exportPdf(); }} loading={exporting} disabled={!pages.length} /></View>
-    </View>
+    <ActionRow>
+      <AppButton label="Logbook Table" variant="outline" onPress={() => router.push("/logbook_table")} />
+      <AppButton label="Export PDF" variant="outline" onPress={() => { void exportPdf(); }} loading={exporting} disabled={!pages.length} />
+    </ActionRow>
     {exportError ? <Text accessibilityRole="alert" style={styles.error}>{exportError}</Text> : null}
     <View style={[styles.filters, compact && styles.stackedFilters]}><View style={!compact && styles.flex}><SelectField label="Date" value={monthOptions.find((item) => item.value === month)?.label ?? "All dates"} onPress={() => setFilter("month")} /></View><View style={!compact && styles.flex}><SelectField label="Show" value={aircraftOptions.find((item) => item.value === aircraftId)?.label ?? "All entries"} onPress={() => setFilter("aircraft")} /></View></View>
     <View style={styles.sectionHeader}><Text style={type.heading}>Flight journal</Text><Text style={type.caption}>{entries.length} {entries.length === 1 ? "entry" : "entries"}</Text></View>
@@ -80,9 +86,14 @@ function SimCard({ session, signed, onPress }: { session: SimSession; signed: bo
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 }, error: { ...type.body, color: palette.danger },
-  metrics: { flexDirection: "row", flexWrap: "wrap", gap: 10 }, metric: { width: "48%", flexGrow: 1, gap: 3, paddingVertical: 10 }, metricValue: { ...type.title, fontSize: 23, lineHeight: 30 },
-  categories: { gap: 10 }, categoryGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 10 }, category: { width: "33.33%", minWidth: 96, flexGrow: 1 }, categoryValue: { ...type.label, fontSize: 15 },
-  actions: { flexDirection: "row", gap: 10 },
+  totalValue: { fontFamily: font.bold, fontSize: 40, lineHeight: 46, letterSpacing: -1, color: palette.surface, fontVariant: ["tabular-nums"] },
+  onNavy: { ...type.caption, fontSize: 13, color: palette.onNavyMuted },
+  stats: { flexDirection: "row", borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.16)", paddingTop: 14 },
+  statCell: { flex: 1, minWidth: 0, gap: 2, paddingHorizontal: 10 }, statDivider: { borderLeftWidth: 1, borderLeftColor: "rgba(255,255,255,0.16)" },
+  statValue: { fontFamily: font.semibold, fontSize: 18, lineHeight: 24, color: palette.surface, fontVariant: ["tabular-nums"] },
+  statLabel: { ...type.caption, fontSize: 11, color: palette.onNavyMuted },
+  cardTitle: { fontFamily: font.semibold, fontSize: 11, lineHeight: 16, letterSpacing: 1, textTransform: "uppercase", color: palette.muted },
+  categories: { gap: 12 }, categoryGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 10 }, category: { width: "33.33%", minWidth: 96, flexGrow: 1 }, categoryValue: { ...type.label, fontSize: 15 },
   filters: { flexDirection: "row", gap: 12 }, stackedFilters: { flexDirection: "column" }, sectionHeader: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center" },
-  simCard: { borderRadius: 6, borderWidth: 1.5, borderColor: palette.border, backgroundColor: palette.soft, padding: 10, gap: 6 }, simTop: { flexDirection: "row", alignItems: "center", gap: 8 },
+  simCard: { borderRadius: 14, backgroundColor: palette.surface, padding: 14, gap: 6 }, simTop: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

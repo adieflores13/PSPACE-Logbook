@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } fr
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AppModal } from "@/components/ui/app-modal";
-import { AppButton, FormField } from "@/components/ui/app-ui";
+import { ActionRow, AppButton, FormField } from "@/components/ui/app-ui";
 import { SignaturePad, SignatureView } from "@/components/ui/signature-pad";
 import { palette, type } from "@/constants/ui";
 import { useLogbookRecords } from "@/context/logbook-records-context";
@@ -63,7 +63,7 @@ export function CertifyPageModal({ page, defaultName, savedSignature = "", onClo
             </>}
             <Text style={type.caption}>Changes to entries, countersignatures or totals will require you to certify this page again.</Text>
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-            <View style={styles.actions}><AppButton label="Certify Page" icon="checkmark-done-outline" onPress={() => { void save(); }} loading={saving} disabled={inking} /><AppButton label="Cancel" variant="outline" onPress={onClose} disabled={saving || inking} /></View>
+            <ActionRow style={styles.actions}><AppButton label="Cancel" variant="outline" onPress={onClose} disabled={saving || inking} /><AppButton label="Certify Page" onPress={() => { void save(); }} loading={saving} disabled={inking} /></ActionRow>
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -74,6 +74,6 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   overlay: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "rgba(3,36,65,0.78)", padding: 20 },
   modal: { width: "100%", maxWidth: 440, maxHeight: "92%", backgroundColor: palette.surface, borderRadius: 18, overflow: "hidden" },
-  content: { padding: 20, gap: 14 }, statement: { backgroundColor: palette.soft, borderLeftWidth: 4, borderLeftColor: palette.amber, padding: 14, borderRadius: 5 },
+  content: { padding: 20, gap: 14 }, statement: { backgroundColor: "#FFF3DE", padding: 14, borderRadius: 12 },
   statementText: { ...type.label, fontSize: 15 }, saved: { gap: 8, alignItems: "flex-start" }, error: { ...type.body, color: palette.danger }, actions: { gap: 10 },
 });

@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
-import { AppButton, AppScreen, FormField, InfoBox, SelectField } from "@/components/ui/app-ui";
+import { ActionRow, AppButton, AppScreen, FormField, InfoBox, SelectField } from "@/components/ui/app-ui";
 import { DateField } from "@/components/ui/date-field";
 import { DecisionModal } from "@/components/ui/decision-modal";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -181,7 +181,7 @@ export default function AddFlightEntryScreen() {
 
     <InfoBox>Times are UTC. Total time runs from when the aircraft first moves for takeoff until it comes to rest. Times can be typed as H:MM or decimal hours.</InfoBox>
     {error && !reviewing ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-    <View style={styles.actions}><AppButton compact label={original ? "Save Changes" : "Save Flight"} disabled={!selected || saving || (!!original && !dirty)} onPress={review} /><AppButton compact label="Cancel" variant="outline" disabled={saving} onPress={() => router.back()} /></View>
+    <ActionRow style={styles.actions}><AppButton label="Cancel" variant="outline" disabled={saving} onPress={() => router.back()} /><AppButton label={original ? "Save Changes" : "Save Flight"} disabled={!selected || saving || (!!original && !dirty)} onPress={review} /></ActionRow>
     <SelectionSheet visible={picker} title="Choose an aircraft" selected={aircraftId} options={aircraft.map((item) => ({ value: item.id, label: item.registration, description: [item.makeModelVariant.replaceAll(" / ", " "), item.engineCategory, item.pilotOperation].filter(Boolean).join(" · ") }))} onSelect={chooseAircraft} onClose={() => setPicker(false)} />
     <DecisionModal visible={reviewing} title={original ? "Update Flight?" : "Confirm Flight Entry?"} icon="airplane-outline" primaryLabel="Confirm" onPrimary={() => { void save(); }} secondaryLabel="Cancel" onSecondary={() => setReviewing(false)} loading={saving} error={error}>
       {original && <Text style={type.caption}>Previous signatures stay with the old version. Sign the revised entry and affected pages again.</Text>}

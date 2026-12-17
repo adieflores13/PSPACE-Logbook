@@ -19,7 +19,7 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
 }
 const styles = StyleSheet.create({
   wrapper: { gap: 7 }, row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  option: { flexGrow: 1, minWidth: 72, minHeight: 44, borderWidth: 1, borderColor: palette.border, borderRadius: 5, paddingHorizontal: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
-  selected: { backgroundColor: palette.navy, borderColor: palette.navy }, disabled: { opacity: 0.45 },
+  option: { flexGrow: 1, minWidth: 72, minHeight: 44, backgroundColor: palette.field, borderRadius: 12, paddingHorizontal: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  selected: { backgroundColor: palette.navy }, disabled: { opacity: 0.45 },
   text: { ...type.label, fontSize: 12, textAlign: "center" }, selectedText: { color: palette.surface },
 });

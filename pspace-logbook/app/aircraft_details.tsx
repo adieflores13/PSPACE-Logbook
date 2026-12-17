@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { AppButton, AppScreen, EmptyState, InfoBox } from "@/components/ui/app-ui";
+import { ActionRow, AppButton, AppScreen, EmptyState, InfoBox } from "@/components/ui/app-ui";
 import { RecordActions } from "@/components/record-actions";
 import { palette, surfaces, type } from "@/constants/ui";
 import { useAircraft } from "@/context/aircraft-context";
@@ -46,13 +46,14 @@ export default function AircraftDetailsScreen() {
       onDelete={async () => { await deleteAircraft(item); back(); }} />
     <InfoBox>Information is based on the details you entered. Export a PDF to save or share a copy of this local record.</InfoBox>
     {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-    <View style={styles.actions}><AppButton label="Export as PDF" icon="document-text-outline" variant="outline" onPress={() => { void exportPdf("pdf"); }} loading={exportAction === "pdf"} disabled={!!exportAction} /><AppButton label="Share Results" icon="share-outline" variant="outline" onPress={() => { void exportPdf("share"); }} loading={exportAction === "share"} disabled={!!exportAction} /><AppButton label="Back to Aircrafts" onPress={back} disabled={!!exportAction} /></View>
+    {/* The header's back arrow returns to Aircrafts, so the actions are only the two exports, side by side. */}
+    <ActionRow><AppButton label="Share Results" variant="outline" onPress={() => { void exportPdf("share"); }} loading={exportAction === "share"} disabled={!!exportAction} /><AppButton label="Export as PDF" onPress={() => { void exportPdf("pdf"); }} loading={exportAction === "pdf"} disabled={!!exportAction} /></ActionRow>
   </AppScreen>;
 }
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 }, status: { flexDirection: "row", alignItems: "center", gap: 18, backgroundColor: "#F0F0F0", borderRadius: 9, padding: 14, marginBottom: 8 },
-  record: { borderRadius: 6, padding: 10 }, summary: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10 }, plane: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, borderColor: palette.navy, alignItems: "center", justifyContent: "center" },
+  flex: { flex: 1, minWidth: 0 }, status: { flexDirection: "row", alignItems: "center", gap: 18, backgroundColor: palette.surface, borderRadius: 14, padding: 14, marginBottom: 8 },
+  record: { paddingVertical: 10 }, summary: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 }, plane: { width: 52, height: 52, borderRadius: 26, backgroundColor: palette.tint, alignItems: "center", justifyContent: "center" },
   eyebrow: { ...type.label, fontSize: 10, lineHeight: 16 }, registration: { ...type.title, fontSize: 25 }, model: { ...type.caption, color: palette.navy }, badgeRow: { gap: 8, paddingVertical: 12, alignItems: "flex-start" }, badge: { backgroundColor: palette.navy, borderRadius: 5, flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 5, paddingHorizontal: 10 }, badgeText: { ...type.label, color: palette.surface, fontSize: 10 },
-  detailRow: { borderTopWidth: 1, borderTopColor: "#D5D6D8", minHeight: 40, paddingVertical: 10, flexDirection: "row", gap: 12 }, detailLabel: { ...type.label, width: "53%", fontSize: 12, lineHeight: 18 }, detailValue: { ...type.body, flex: 1, fontSize: 13, lineHeight: 19 }, stacked: { flexDirection: "column", gap: 4 }, full: { width: "100%" },
-  stackedValue: { flex: 0 }, actions: { alignSelf: "center", width: "100%", maxWidth: 320, gap: 10 }, error: { ...type.body, color: palette.danger },
+  detailRow: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.divider, minHeight: 40, paddingVertical: 10, flexDirection: "row", gap: 12 }, detailLabel: { ...type.label, width: "53%", fontSize: 12, lineHeight: 18 }, detailValue: { ...type.body, flex: 1, fontSize: 13, lineHeight: 19 }, stacked: { flexDirection: "column", gap: 4 }, full: { width: "100%" },
+  stackedValue: { flex: 0 }, error: { ...type.body, color: palette.danger },
 });

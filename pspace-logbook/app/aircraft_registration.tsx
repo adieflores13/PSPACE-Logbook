@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import RegistrationStatusModal from "@/components/registration-status-modal";
-import { AppButton, AppScreen, FormField, InfoBox, SectionHeading } from "@/components/ui/app-ui";
+import { ActionRow, AppButton, AppScreen, FormField, InfoBox, SectionHeading } from "@/components/ui/app-ui";
 import { DecisionModal } from "@/components/ui/decision-modal";
 import { palette, type } from "@/constants/ui";
 import { useAircraft } from "@/context/aircraft-context";
@@ -81,7 +81,7 @@ export default function AircraftRegistrationScreen() {
     {showMore && <View style={styles.form}><FormField layout="row" label="Serial number" placeholder="Optional" {...field("serialNumber")} /><FormField layout="row" label="Year model" placeholder="YYYY" keyboardType="number-pad" maxLength={4} {...field("yearModel")} /><FormField layout="row" label="Occupants" placeholder="Optional" keyboardType="number-pad" {...field("maxOccupants")} /><FormField layout="row" label="Fuel type" placeholder="Optional" {...field("fuelType")} /><FormField layout="row" label="Registration date" placeholder="YYYY-MM-DD" maxLength={10} {...field("registrationDate")} /><FormField layout="row" label="Expiry date" placeholder="YYYY-MM-DD" maxLength={10} {...field("expiryDate")} /></View>}
     <InfoBox>{original ? "New flights will use these details. To change the aircraft in a logged flight, edit that flight separately." : "Save this aircraft to select it when adding flights. Unknown details can be left blank."}</InfoBox>
     {Object.values(fieldErrors).some(Boolean) && <Text accessibilityRole="alert" style={styles.error}>Review the highlighted fields.</Text>}
-    <View style={styles.actions}><AppButton compact label={original ? "Save Changes" : "Proceed"} onPress={review} loading={saving} disabled={!!savedAircraft || (!!original && !dirty)} /><AppButton compact label="Cancel" variant="outline" onPress={leave} disabled={saving} /></View>
+    <ActionRow style={styles.actions}><AppButton label="Cancel" variant="outline" onPress={leave} disabled={saving} /><AppButton label={original ? "Save Changes" : "Proceed"} onPress={review} loading={saving} disabled={!!savedAircraft || (!!original && !dirty)} /></ActionRow>
     {original ? <DecisionModal visible={modalState === "confirm"} title="Update Aircraft?" icon="airplane-outline"
       description={form.registration.trim().toUpperCase() + " · " + aircraftName(form)} primaryLabel="Save Changes" onPrimary={() => { void save(); }}
       secondaryLabel="Cancel" onSecondary={() => setModalState(null)} loading={saving} error={saveError ?? undefined} /> :
@@ -90,4 +90,4 @@ export default function AircraftRegistrationScreen() {
     <DecisionModal visible={guard.visible} title="Discard unsaved changes?" description="Your aircraft details have not been saved." icon="warning-outline" tone="warning" primaryLabel="Keep Editing" onPrimary={guard.keepEditing} secondaryLabel="Discard Changes" onSecondary={guard.discard} onDismiss={guard.keepEditing} />
   </AppScreen>;
 }
-const styles = StyleSheet.create({ form: { gap: 12 }, categories: { flexDirection: "row", flexWrap: "wrap", gap: 10 }, category: { minHeight: 54, width: "48%", flexGrow: 1, borderWidth: 1.5, borderColor: palette.border, borderRadius: 5, paddingHorizontal: 12, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 10 }, categoryLabel: { ...type.label, fontSize: 11, flex: 1 }, selected: { backgroundColor: palette.navy }, selectedText: { color: palette.surface }, more: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: palette.border }, actions: { gap: 12, marginTop: 6 }, error: { ...type.body, color: palette.danger } });
+const styles = StyleSheet.create({ form: { gap: 12 }, categories: { flexDirection: "row", flexWrap: "wrap", gap: 10 }, category: { minHeight: 54, width: "48%", flexGrow: 1, backgroundColor: palette.field, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 10 }, categoryLabel: { ...type.label, fontSize: 11, flex: 1 }, selected: { backgroundColor: palette.navy }, selectedText: { color: palette.surface }, more: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: palette.border }, actions: { gap: 12, marginTop: 6 }, error: { ...type.body, color: palette.danger } });

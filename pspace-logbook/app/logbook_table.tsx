@@ -28,8 +28,8 @@ export default function LogbookTableScreen() {
 
   return <AppScreen title="Logbook Table" subtitle="EASA pilot logbook format, columns 1–12.">
     <View style={styles.actions}>
-      <View style={styles.flex}><AppButton label="Add Sim Session" icon="desktop-outline" variant="outline" onPress={() => router.push("/add_sim_session")} disabled={exporting} /></View>
-      <View style={styles.flex}><AppButton label="Export PDF" icon="document-text-outline" variant="outline" onPress={() => { void exportPdf(); }} loading={exporting} disabled={!pages.length} /></View>
+      <View style={styles.flex}><AppButton label="Add Sim Session" variant="outline" onPress={() => router.push("/add_sim_session")} disabled={exporting} /></View>
+      <View style={styles.flex}><AppButton label="Export PDF" variant="outline" onPress={() => { void exportPdf(); }} loading={exporting} disabled={!pages.length} /></View>
     </View>
     {loadError ? <Text accessibilityRole="alert" style={styles.error}>{loadError}</Text> : null}
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
@@ -76,7 +76,7 @@ export default function LogbookTableScreen() {
           <Ionicons name={status.status === "changed" ? "alert-circle-outline" : "create-outline"} size={18} color={status.status === "changed" ? palette.danger : palette.muted} />
           <Text style={[type.caption, styles.flex, status.status === "changed" && { color: palette.danger }]}>{status.status === "changed" ? "This page needs a new signature. Review the entries and totals before signing again." : "This page has not been certified yet."}</Text>
         </View>}
-        {status.status !== "certified" && <AppButton compact label={status.status === "changed" ? "Certify Again" : "Certify Page"} icon="checkmark-done-outline" onPress={() => setCertifying(page)} />}
+        {status.status !== "certified" && <AppButton compact label={status.status === "changed" ? "Certify Again" : "Certify Page"} onPress={() => setCertifying(page)} />}
       </View>
       <InfoBox>Times are hours:minutes (UTC for departure and arrival). Flights saved before takeoffs and IFR time were recorded show those columns blank.</InfoBox>
       {!pilotDetails.licenceNumber && <InfoBox>Add your licence number and address in Profile so they appear on the exported logbook.</InfoBox>}
@@ -96,7 +96,7 @@ function TotalsRow({ label, totals }: { label: string; totals: Totals }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 }, actions: { flexDirection: "row", gap: 10 }, error: { ...type.body, color: palette.danger },
-  pager: { flexDirection: "row", alignItems: "center", gap: 8 }, pageLabel: { flex: 1, alignItems: "center" }, pageButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: palette.border, alignItems: "center", justifyContent: "center" }, disabled: { opacity: 0.35 },
+  pager: { flexDirection: "row", alignItems: "center", gap: 8 }, pageLabel: { flex: 1, alignItems: "center" }, pageButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.tint, alignItems: "center", justifyContent: "center" }, disabled: { opacity: 0.35 },
   tableScroll: { paddingBottom: 6 }, table: { borderTopWidth: 1, borderLeftWidth: 1, borderColor: palette.border, backgroundColor: palette.surface },
   row: { flexDirection: "row", minHeight: 40 }, stripe: { backgroundColor: palette.soft },
   cell: { borderRightWidth: 1, borderBottomWidth: 1, borderColor: palette.border, paddingHorizontal: 5, paddingVertical: 5, flexDirection: "row", gap: 3, alignItems: "flex-start" },
