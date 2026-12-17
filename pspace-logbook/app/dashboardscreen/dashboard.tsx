@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { Animated, Image, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { AppModal as Modal } from "@/components/ui/app-modal";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -56,7 +57,7 @@ function GoalProgress({ goal, onClose, onAction }: { goal: Goal | null; onClose:
     <ScrollView contentContainerStyle={styles.progressContent} showsVerticalScrollIndicator={false}>
       <ProgressRing goal={goal} />
       <View style={styles.statRow}>{[{ label: "Target", value: String(goal.target), unit: goal.id === "night" ? "Night hours" : "Total hours" }, { label: "Current", value: formatHours(goal.minutes), unit: "Hours" }, { label: "Remaining", value: formatHours(goal.remaining), unit: "Hours" }].map((item) => <View style={styles.stat} key={item.label}><Text style={type.label}>{item.label}</Text><Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>{item.value}</Text><Text style={type.label}>{item.unit}</Text></View>)}</View>
-      <View style={styles.goalCaption}><Ionicons name="checkmark-circle-outline" size={19} color={palette.navy} /><Text style={type.caption}>{goal.fullName} progress</Text></View>
+      <View style={styles.goalCaption}><Ionicons name="checkmark-circle-outline" size={19} color={palette.navy} /><Text style={[type.caption, styles.flex]}>{goal.fullName} progress</Text></View>
       <AppButton compact label={goal.action} onPress={onAction} />
       <Text style={styles.reference}>Personal training target based on your saved flights.</Text>
     </ScrollView>

@@ -5,11 +5,13 @@ import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, Te
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FormField } from "@/components/ui/app-ui";
 import { font, palette, type } from "@/constants/ui";
+import { useKeyboardBackHandler } from "@/hooks/use-keyboard-layout";
 
 export function AuthScreen({ title, subtitle, children, onBack }: { title: string; subtitle: string; children: ReactNode; onBack?: () => void }) {
+  useKeyboardBackHandler();
   return <SafeAreaView style={styles.screen}><StatusBar style="dark" />
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll} bounces={false}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} contentContainerStyle={styles.scroll} bounces={false}>
         <View style={styles.content}>
           <View style={styles.brand}>
             <Image source={require("@/assets/images/country2.png")} resizeMode="contain" style={styles.map} accessible={false} />

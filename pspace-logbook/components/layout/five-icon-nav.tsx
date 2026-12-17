@@ -3,7 +3,7 @@ import { usePathname, useRouter } from "expo-router";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { palette, type } from "@/constants/ui";
+import { font, palette, type } from "@/constants/ui";
 
 export type ActiveTab = "dashboard" | "aircrafts" | "flights" | "logbook" | "profile";
 
@@ -52,7 +52,7 @@ export default function FiveIconNav({ active, onBeforeNavigate }: Props) {
               size={26}
               color={isActive ? NAVY : MUTED}
             />
-            <Text style={[styles.label, isActive && styles.activeLabel]} numberOfLines={2}>
+            <Text style={[styles.label, isActive && styles.activeLabel]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
               {tab.label}
             </Text>
           </TouchableOpacity>
@@ -76,6 +76,6 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   item: { flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 2, alignItems: "center", justifyContent: "center", gap: 4 },
-  label: { ...type.caption, fontSize: 9, color: MUTED, textAlign: "center", maxWidth: "100%" },
-  activeLabel: { color: NAVY, fontWeight: "800" },
+  label: { ...type.caption, fontSize: 10, lineHeight: 14, color: MUTED, textAlign: "center", width: "100%" },
+  activeLabel: { color: NAVY, fontFamily: font.semibold },
 });

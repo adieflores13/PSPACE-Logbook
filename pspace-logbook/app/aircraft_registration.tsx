@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import RegistrationStatusModal from "@/components/registration-status-modal";
@@ -13,8 +13,12 @@ import { type AircraftFormErrors, aircraftName, validateAircraftInput } from "@/
 
 export default function AircraftRegistrationScreen() {
   const router = useRouter();
-  const { aircraft, addAircraft } = useAircraft();
-  const [form, setForm] = useState<AddAircraftInput>({ registration: "", make: "", model: "", variant: "" });
+  const { returnTo, editId } = useLocalSearchParams<{ returnTo?: string; editId?: string }>();
+  const returnToFlight = returnTo === "flight";
+  const { aircraft, addAircraft, updateAircraft } = useAircraft();
+  const original = useRef(aircraft.find((item) => item.id === editId)).current;
+  const initial = useRef<AddAircraftInput>(original ?? { registration: "", make: "", model: "", variant: "" }).current;
+  const [form, setForm] = useState<AddAircraftInput>(initial);
   const [fieldErrors, setFieldErrors] = useState<AircraftFormErrors>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const [modalState, setModalState] = useState<"confirm" | "success" | null>(null);
@@ -22,19 +26,41 @@ export default function AircraftRegistrationScreen() {
   const [showMore, setShowMore] = useState(false);
   const [savedAircraft, setSavedAircraft] = useState<Aircraft | null>(null);
   const saveInProgress = useRef(false);
-  const guard = useUnsavedChanges(!savedAircraft && Object.values(form).some((value) => !!value?.length), saving);
+  const dirty = (Object.keys(form) as (keyof AddAircraftInput)[]).some((key) => (form[key] ?? "") !== (initial[key] ?? ""));
+  const guard = useUnsavedChanges(!savedAircraft && dirty, saving);
   const updateField = (field: keyof AddAircraftInput, value: string) => { setForm((current) => ({ ...current, [field]: value })); setFieldErrors((current) => ({ ...current, [field]: undefined })); setSaveError(null); };
   const leave = () => router.canGoBack() ? router.back() : router.replace("/aircrafts");
-  const review = () => { Keyboard.dismiss(); const errors = validateAircraftInput(form, aircraft); setFieldErrors(errors); setSaveError(null); if (!Object.keys(errors).length) setModalState("confirm"); };
+  const finish = () => {
+    if (!savedAircraft) return;
+    guard.allowExit(() => returnToFlight
+      ? router.dismissTo({ pathname: "/add_flight_entry", params: { selectedAircraftId: savedAircraft.id } })
+      : router.replace({ pathname: "/aircraft_details", params: { id: savedAircraft.id } }));
+  };
+  const review = () => {
+    Keyboard.dismiss();
+    const errors = validateAircraftInput(form, aircraft.filter((item) => item.id !== original?.id));
+    setFieldErrors(errors); setSaveError(null);
+    if (!Object.keys(errors).length) setModalState("confirm");
+  };
   const save = async () => {
     if (saveInProgress.current || savedAircraft) return;
     saveInProgress.current = true; setSaving(true); setSaveError(null);
-    try { const result = await addAircraft(form); setSavedAircraft(result); setModalState("success"); }
+    try {
+      if (original) {
+        await updateAircraft(original, form);
+        setModalState(null);
+        guard.allowExit(leave);
+      } else {
+        const result = await addAircraft(form);
+        setSavedAircraft(result); setModalState("success");
+      }
+    }
     catch (cause) { setSaveError(cause instanceof Error ? cause.message : "Unable to save this aircraft."); }
     finally { saveInProgress.current = false; setSaving(false); }
   };
   const field = (key: keyof AddAircraftInput) => ({ value: form[key] ?? "", onChangeText: (value: string) => updateField(key, value), error: fieldErrors[key], editable: !saving && !savedAircraft });
-  return <AppScreen title="Registration" onBack={leave}>
+  if (editId && !original) return <AppScreen title="Edit Aircraft" onBack={leave}><InfoBox>This aircraft is no longer available.</InfoBox></AppScreen>;
+  return <AppScreen title={original ? "Edit Aircraft" : "Registration"} onBack={leave}>
     <SectionHeading title="Aircraft Registration" />
     <Text style={type.caption}>Registration, manufacturer, model and engine category are required.</Text>
     <View style={styles.form}>
@@ -53,10 +79,14 @@ export default function AircraftRegistrationScreen() {
     <Text style={type.caption}>Multi-pilot means the type certificate or operation requires more than one pilot. It sets the default for flights in this aircraft.</Text>
     <TouchableOpacity style={styles.more} accessibilityRole="button" accessibilityState={{ expanded: showMore }} onPress={() => setShowMore(!showMore)}><Text style={type.label}>Additional aircraft details</Text><Ionicons name={showMore ? "chevron-up" : "chevron-down"} size={18} color={palette.navy} /></TouchableOpacity>
     {showMore && <View style={styles.form}><FormField layout="row" label="Serial number" placeholder="Optional" {...field("serialNumber")} /><FormField layout="row" label="Year model" placeholder="YYYY" keyboardType="number-pad" maxLength={4} {...field("yearModel")} /><FormField layout="row" label="Occupants" placeholder="Optional" keyboardType="number-pad" {...field("maxOccupants")} /><FormField layout="row" label="Fuel type" placeholder="Optional" {...field("fuelType")} /><FormField layout="row" label="Registration date" placeholder="YYYY-MM-DD" maxLength={10} {...field("registrationDate")} /><FormField layout="row" label="Expiry date" placeholder="YYYY-MM-DD" maxLength={10} {...field("expiryDate")} /></View>}
-    <InfoBox>Save this aircraft to select it when adding flights. Unknown details can be left blank.</InfoBox>
+    <InfoBox>{original ? "New flights will use these details. To change the aircraft in a logged flight, edit that flight separately." : "Save this aircraft to select it when adding flights. Unknown details can be left blank."}</InfoBox>
     {Object.values(fieldErrors).some(Boolean) && <Text accessibilityRole="alert" style={styles.error}>Review the highlighted fields.</Text>}
-    <View style={styles.actions}><AppButton compact label="Proceed" onPress={review} loading={saving} disabled={!!savedAircraft} /><AppButton compact label="Cancel" variant="outline" onPress={leave} disabled={saving} /></View>
-    <RegistrationStatusModal visible={modalState !== null} variant={modalState ?? "confirm"} registration={savedAircraft?.registration ?? form.registration.trim().toUpperCase()} aircraftType={aircraftName(savedAircraft ?? form)} homeBase={savedAircraft?.homeBase ?? form.homeBase} loading={saving} error={saveError} onConfirm={() => { void save(); }} onCancel={() => { if (!saving) { if (savedAircraft) guard.allowExit(() => router.dismissTo("/aircrafts")); else setModalState(null); } }} onViewRegistration={() => { if (savedAircraft) router.replace({ pathname: "/aircraft_details", params: { id: savedAircraft.id } }); }} />
+    <View style={styles.actions}><AppButton compact label={original ? "Save Changes" : "Proceed"} onPress={review} loading={saving} disabled={!!savedAircraft || (!!original && !dirty)} /><AppButton compact label="Cancel" variant="outline" onPress={leave} disabled={saving} /></View>
+    {original ? <DecisionModal visible={modalState === "confirm"} title="Update Aircraft?" icon="airplane-outline"
+      description={form.registration.trim().toUpperCase() + " · " + aircraftName(form)} primaryLabel="Save Changes" onPrimary={() => { void save(); }}
+      secondaryLabel="Cancel" onSecondary={() => setModalState(null)} loading={saving} error={saveError ?? undefined} /> :
+    <RegistrationStatusModal visible={modalState !== null} variant={modalState ?? "confirm"} registration={savedAircraft?.registration ?? form.registration.trim().toUpperCase()} aircraftType={aircraftName(savedAircraft ?? form)} homeBase={savedAircraft?.homeBase ?? form.homeBase} successLabel={returnToFlight ? "Return to Flight" : undefined} loading={saving} error={saveError} onConfirm={() => { void save(); }} onCancel={() => { if (!saving) { if (savedAircraft) { if (returnToFlight) finish(); else guard.allowExit(() => router.dismissTo("/aircrafts")); } else setModalState(null); } }} onViewRegistration={finish} />
+    }
     <DecisionModal visible={guard.visible} title="Discard unsaved changes?" description="Your aircraft details have not been saved." icon="warning-outline" tone="warning" primaryLabel="Keep Editing" onPrimary={guard.keepEditing} secondaryLabel="Discard Changes" onSecondary={guard.discard} onDismiss={guard.keepEditing} />
   </AppScreen>;
 }

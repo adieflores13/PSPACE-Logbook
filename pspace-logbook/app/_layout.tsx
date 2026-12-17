@@ -4,8 +4,10 @@ import { StatusBar } from "expo-status-bar";
 import "react-native-reanimated";
 import { useFonts, Montserrat_400Regular, Montserrat_500Medium, Montserrat_600SemiBold, Montserrat_700Bold } from "@expo-google-fonts/montserrat";
 import { ActivityIndicator, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import LocalDataGate from "@/components/local-data-gate";
+import { AgreementGate } from "@/components/logbook-agreement";
 import { AircraftProvider } from "@/context/aircraft-context";
 import { FlightProvider } from "@/context/flight-context";
 import { LogbookRecordsProvider } from "@/context/logbook-records-context";
@@ -15,13 +17,13 @@ import { AuthProvider, useAuth } from "@/context/auth-context";
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Montserrat_400Regular, Montserrat_500Medium, Montserrat_600SemiBold, Montserrat_700Bold });
   if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: "#FFFFFF", justifyContent: "center" }}><ActivityIndicator color="#032451" /></View>;
-  return <AuthProvider><AuthenticatedRouter /></AuthProvider>;
+  return <GestureHandlerRootView style={{ flex: 1 }}><AuthProvider><AuthenticatedRouter /></AuthProvider></GestureHandlerRootView>;
 }
 
 function AuthenticatedRouter() {
   const { session, ready } = useAuth();
   if (!ready) return <View style={{ flex: 1, backgroundColor: "#FFFFFF", justifyContent: "center" }}><ActivityIndicator color="#032451" /></View>;
-  return (
+  const navigation = (
     <AircraftProvider key={session?.accountKey ?? "signed-out"}>
       <FlightProvider>
         <LogbookRecordsProvider>
@@ -46,6 +48,8 @@ function AuthenticatedRouter() {
                 <Stack.Screen name="add_sim_session" />
                 <Stack.Screen name="countersign" />
                 <Stack.Screen name="pilot_details" />
+                <Stack.Screen name="logbook_agreement" />
+                <Stack.Screen name="record_history" />
                 <Stack.Screen name="profile" />
                 </Stack.Protected>
               </Stack>
@@ -57,4 +61,5 @@ function AuthenticatedRouter() {
       </FlightProvider>
     </AircraftProvider>
   );
+  return session ? <AgreementGate key={session.accountKey} owner={session.accountKey}>{navigation}</AgreementGate> : navigation;
 }

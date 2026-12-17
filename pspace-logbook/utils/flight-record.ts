@@ -31,10 +31,11 @@ export function normalizeFlight(stored: StoredFlight, aircraft?: Aircraft): Flig
   const role = stored.pilotRole ?? "";
   const landings = Number(stored.landings) || 0;
   const legacy = stored.nightMinutes === undefined;
+  const defaults = aircraft?.legacyDefaults ?? aircraft;
   const flight: Flight = {
     departure: "", destination: "", aircraftType: "", aircraftRegistration: "", duration: "", landings: String(landings), instructor: "", period: "Day",
     remarks: "", blockOff: "", blockOn: "", pilotRole: role, weather: "", createdAt: stored.date,
-    engine: engineFromAircraft(aircraft), operation: operationFromAircraft(aircraft),
+    engine: engineFromAircraft(defaults), operation: operationFromAircraft(defaults),
     picName: role === "PIC" || role === "Instructor" ? "SELF" : stored.instructor ?? "", picCapacity: "",
     takeoffsDay: 0, takeoffsNight: 0,
     landingsDay: night ? 0 : landings, landingsNight: night ? landings : 0,

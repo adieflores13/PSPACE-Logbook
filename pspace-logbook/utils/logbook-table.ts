@@ -1,5 +1,6 @@
 import type { Aircraft, Endorsement, Flight, PageCertification, SimSession } from "@/types/records";
 import { engineFromAircraft } from "@/utils/flight-record";
+import { hasSignature } from "@/utils/signature";
 
 /** Rows per logbook page, matching the paper logbook. */
 export const PAGE_SIZE = 12;
@@ -11,6 +12,7 @@ export type Totals = Record<TotalKey, number>;
 /** One line of the EASA logbook (AMC1 FCL.050 columns 1-12). Times are in minutes. */
 export type LogbookRow = Totals & {
   id: string;
+  revision?: number;
   kind: "flight" | "sim";
   date: string;
   createdAt: string;
@@ -48,9 +50,10 @@ export function formatLogDate(iso: string): string {
 export function flightToRow(flight: Flight, aircraft?: Aircraft): LogbookRow {
   const minutes = flight.durationMinutes;
   const multiPilot = flight.operation === "MP";
-  const engine = flight.engine || engineFromAircraft(aircraft);
+  const engine = flight.engine || engineFromAircraft(aircraft?.legacyDefaults ?? aircraft);
   return {
     ...blankRow(flight.id, "flight", flight.date, flight.createdAt),
+    revision: flight.revision,
     depPlace: flight.departure, depTime: flight.blockOff, arrPlace: flight.destination, arrTime: flight.blockOn,
     makeModel: flight.aircraftType, registration: flight.aircraftRegistration,
     // Column 5: SE/ME applies to single-pilot time only.
@@ -70,7 +73,7 @@ export function simDeviceLabel(session: Pick<SimSession, "device" | "aircraftTyp
 
 export function simToRow(session: SimSession): LogbookRow {
   const remarks = [session.exercise, session.instructor && `Instructor: ${session.instructor}`].filter(Boolean).join(" · ");
-  return { ...blankRow(session.id, "sim", session.date, session.createdAt), simDate: session.date, simType: simDeviceLabel(session), simTime: session.durationMinutes, remarks };
+  return { ...blankRow(session.id, "sim", session.date, session.createdAt), revision: session.revision, simDate: session.date, simType: simDeviceLabel(session), simTime: session.durationMinutes, remarks };
 }
 
 /** All flights and FSTD sessions in logbook order: oldest first, as written in a paper logbook. */
@@ -106,21 +109,40 @@ export function paginate(rows: readonly LogbookRow[], size = PAGE_SIZE): Logbook
 }
 
 export type CertificationStatus = { status: "certified" | "changed" | "none"; certification?: PageCertification };
-/** A certification only counts while the page still holds exactly the entries that were certified. */
-export function pageCertification(page: LogbookPage, certifications: readonly PageCertification[]): CertificationStatus {
+/** Compare the signed contents, not just row IDs. This is a local revision check, not identity verification. */
+export function pageSnapshot(page: LogbookPage, endorsements: readonly Endorsement[]): string {
+  return JSON.stringify({
+    version: 1,
+    page: page.number,
+    rows: page.rows.map((row) => ({
+      id: row.id, kind: row.kind, revision: row.revision,
+      cells: LOGBOOK_COLUMNS.map((column) => column.value(row, [])),
+      signatures: endorsementsFor(row.id, endorsements, row.kind).map((item) => [
+        item.id, item.kind, item.signerRole, item.signerName, item.signerLicence, item.operator,
+        item.operationForm, item.signedAt, item.signature,
+      ]),
+    })),
+    totals: [page.previous, page.thisPage, page.total].map((totals) => TOTAL_KEYS.map((key) => totals[key])),
+  });
+}
+
+export function pageCertification(page: LogbookPage, certifications: readonly PageCertification[], endorsements: readonly Endorsement[]): CertificationStatus {
   const latest = certifications.filter((item) => item.pageNumber === page.number).sort((a, b) => b.certifiedAt.localeCompare(a.certifiedAt))[0];
   if (!latest) return { status: "none" };
-  const ids = page.rows.map((row) => row.id);
-  const same = ids.length === latest.entryIds.length && ids.every((id, index) => id === latest.entryIds[index]);
+  const same = hasSignature(latest.signature) && latest.snapshot === pageSnapshot(page, endorsements);
   return { status: same ? "certified" : "changed", certification: latest };
 }
 
-export function endorsementsFor(entryId: string, endorsements: readonly Endorsement[]): Endorsement[] {
-  return endorsements.filter((item) => item.entryId === entryId).sort((a, b) => a.signedAt.localeCompare(b.signedAt));
+export function endorsementsFor(entryId: string, endorsements: readonly Endorsement[], entryKind: Endorsement["entryKind"]): Endorsement[] {
+  return endorsements.filter((item) => item.entryId === entryId && item.entryKind === entryKind && hasSignature(item.signature))
+    .sort((a, b) => a.signedAt.localeCompare(b.signedAt));
+}
+export function endorsementLabel(item: Endorsement) {
+  return `${item.kind}: signed by ${item.signerRole} ${item.signerName}${item.operationForm ? ` (${item.operationForm})` : ""}`;
 }
 /** Column 12 text: the entry's remarks followed by each countersignature. */
 export function rowRemarks(row: LogbookRow, endorsements: readonly Endorsement[]): string {
-  const signed = endorsementsFor(row.id, endorsements).map((item) => `${item.kind}: signed by ${item.signerRole} ${item.signerName}${item.operationForm ? ` (${item.operationForm})` : ""}`);
+  const signed = endorsementsFor(row.id, endorsements, row.kind).map(endorsementLabel);
   return [row.remarks, ...signed].filter(Boolean).join(" · ");
 }
 

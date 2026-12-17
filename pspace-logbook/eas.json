@@ -1,0 +1,15 @@
+{
+  "build": {
+    "production-apk": {
+      "distribution": "internal",
+      "environment": "production",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_NO_DOTENV": "1",
+        "EXPO_PUBLIC_PSPACE_URL": "https://pspace.app"
+      }
+    }
+  }
+}

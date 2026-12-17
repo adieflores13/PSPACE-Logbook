@@ -4,7 +4,7 @@ import React from "react";
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { AppButton, AppScreen, EmptyState, SectionHeading, appStyles } from "@/components/ui/app-ui";
-import { palette, surfaces, type } from "@/constants/ui";
+import { font, palette, surfaces, type } from "@/constants/ui";
 import { useAircraft } from "@/context/aircraft-context";
 import { useFlights } from "@/context/flight-context";
 import { aircraftName, aircraftValue, getAircraftFlightSummary } from "@/utils/aircraft-details";
@@ -85,6 +85,6 @@ const styles = StyleSheet.create({
   model: { ...type.body, color: palette.muted, marginTop: 3 },
   cardFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, paddingHorizontal: 18, paddingVertical: 12, borderTopWidth: 1, borderTopColor: palette.border },
   hoursLabel: { ...type.label, color: palette.muted },
-  hoursValue: { ...type.body, fontWeight: "700" },
+  hoursValue: { ...type.body, fontFamily: font.semibold },
   error: { color: palette.danger },
 });

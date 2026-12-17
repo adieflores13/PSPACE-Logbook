@@ -12,6 +12,7 @@ export type LocalProfile = {
 
 export type Aircraft = {
   id: string;
+  revision?: number;
   registration: string;
   makeModelVariant: string;
   hours: number;
@@ -30,6 +31,8 @@ export type Aircraft = {
   createdAt: string;
   /** Missing on aircraft saved before this field existed; treat as single-pilot. */
   pilotOperation?: PilotOperation;
+  /** Preserve the defaults used to display older flights that predate per-flight engine and crew fields. */
+  legacyDefaults?: { engineCategory: string; pilotOperation?: PilotOperation };
 };
 export type AddAircraftInput = Pick<Aircraft, "registration" | "make" | "model" | "variant"> & Partial<Pick<Aircraft, "category" | "engineCategory" | "pilotOperation" | "serialNumber" | "yearModel" | "homeBase" | "maxOccupants" | "fuelType" | "registrationDate" | "expiryDate">>;
 export const ENGINE_CATEGORIES = ["Single-Engine", "Multi-Engine"] as const;
@@ -45,6 +48,7 @@ export type PicCapacity = "" | "SPIC" | "PICUS";
  */
 export type Flight = {
   id: string;
+  revision?: number;
   date: string;
   aircraftId: string;
   departure: string;
@@ -85,6 +89,7 @@ export type SimDevice = (typeof SIM_DEVICES)[number];
 /** EASA column 11: a synthetic training device (FSTD) session. */
 export type SimSession = {
   id: string;
+  revision?: number;
   date: string;
   device: SimDevice;
   aircraftType: string;
@@ -106,6 +111,7 @@ export type OperationForm = (typeof OPERATION_FORMS)[number];
 export type Endorsement = {
   id: string;
   entryId: string;
+  entryRevision?: number;
   entryKind: "flight" | "sim";
   kind: EndorsementKind;
   signerRole: SignerRole;
@@ -117,16 +123,23 @@ export type Endorsement = {
   signedAt: string;
 };
 export type AddEndorsementInput = Omit<Endorsement, "id" | "signedAt">;
+export type RecordTypes = { flight: Flight; sim: SimSession; aircraft: Aircraft };
+export type RecordKind = keyof RecordTypes;
+export type RecordChange = {
+  [K in RecordKind]: { kind: K; before: RecordTypes[K]; after: RecordTypes[K] | null; changedAt: string }
+}[RecordKind];
 /** Pilot's "I certify that the entries in this log are true" for one logbook page. */
 export type PageCertification = {
   id: string;
   pageNumber: number;
   entryIds: string[];
+  /** Earlier versions recorded only IDs, which cannot confirm the signed contents. */
+  snapshot?: string;
   pilotName: string;
   signature: string;
   certifiedAt: string;
 };
-export type AddPageCertificationInput = Omit<PageCertification, "id" | "certifiedAt">;
+export type AddPageCertificationInput = Omit<PageCertification, "id" | "certifiedAt"> & { snapshot: string };
 /** What the Add Flight form submits. Counts are typed text; times are resolved to minutes (NaN when unreadable). Total time comes from blockOff/blockOn. */
 export type AddFlightInput = Pick<Flight, "date" | "aircraftId" | "departure" | "destination" | "blockOff" | "blockOn" | "engine" | "operation" | "picName" | "picCapacity" | "instructor" | "remarks" | "weather" | "nightMinutes" | "ifrMinutes" | "picMinutes" | "copilotMinutes" | "dualMinutes" | "instructorMinutes"> & {
   takeoffsDay: string; takeoffsNight: string; landingsDay: string; landingsNight: string;

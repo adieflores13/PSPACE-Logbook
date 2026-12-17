@@ -1,10 +1,6 @@
 import type { AddEndorsementInput, AddPageCertificationInput, AddSimSessionInput } from "@/types/records";
 import { isValidDate, parseDuration } from "@/utils/flight-format";
-
-/** A signature needs at least one drawn stroke, not just a tap. */
-export function hasSignature(path: string): boolean {
-  return /L/.test(path);
-}
+import { hasSignature } from "@/utils/signature";
 
 export function validateSimSessionInput(input: AddSimSessionInput): string | null {
   if (!isValidDate(input.date)) return "Enter a valid session date.";
@@ -25,6 +21,7 @@ export function validateEndorsementInput(input: AddEndorsementInput): string | n
 
 export function validateCertificationInput(input: AddPageCertificationInput): string | null {
   if (!input.entryIds.length) return "This page has no entries to certify.";
+  if (!input.snapshot) return "Reopen the page before signing.";
   if (!input.pilotName.trim()) return "Enter your name as it appears on your licence.";
   if (!hasSignature(input.signature)) return "Sign in the box to certify this page.";
   return null;

@@ -9,7 +9,7 @@ import { font, palette, surfaces, type } from "@/constants/ui";
 import { useLogbookRecords } from "@/context/logbook-records-context";
 import { useLogbookExport } from "@/hooks/use-logbook-export";
 import { formatFlightDate } from "@/utils/flight-format";
-import { columnGroups, endorsementsFor, formatColumnTotal, LOGBOOK_COLUMNS, type LogbookPage, type LogbookRow, pageCertification, TOTALS_LABEL_SPAN, type Totals } from "@/utils/logbook-table";
+import { columnGroups, endorsementLabel, endorsementsFor, formatColumnTotal, formatLogDate, LOGBOOK_COLUMNS, type LogbookPage, type LogbookRow, pageCertification, TOTALS_LABEL_SPAN, type Totals } from "@/utils/logbook-table";
 
 const GROUPS = columnGroups();
 const LABEL_WIDTH = LOGBOOK_COLUMNS.slice(0, TOTALS_LABEL_SPAN).reduce((sum, column) => sum + column.width, 0);
@@ -23,7 +23,7 @@ export default function LogbookTableScreen() {
   const pageIndex = Math.min(chosen ?? pages.length - 1, pages.length - 1);
   const page = pages[pageIndex];
   const [certifying, setCertifying] = useState<LogbookPage | null>(null);
-  const status = page ? pageCertification(page, certifications) : { status: "none" as const };
+  const status = page ? pageCertification(page, certifications, endorsements) : { status: "none" as const };
   const openEntry = (row: LogbookRow) => router.push({ pathname: "/countersign", params: { entryId: row.id, kind: row.kind } });
 
   return <AppScreen title="Logbook Table" subtitle="EASA pilot logbook format, columns 1–12.">
@@ -44,11 +44,21 @@ export default function LogbookTableScreen() {
           <View style={styles.row}>{GROUPS.map((group) => <View key={group.group} style={[styles.cell, styles.groupCell, { width: group.width }]}><Text style={styles.groupText}>{group.group}</Text></View>)}</View>
           <View style={styles.row}>{LOGBOOK_COLUMNS.map((column) => <View key={column.key} style={[styles.cell, styles.headCell, { width: column.width }]}><Text style={styles.headText}>{column.label}</Text></View>)}</View>
           {page.rows.map((row, index) => {
-            const signed = endorsementsFor(row.id, endorsements).length > 0;
+            const signatures = endorsementsFor(row.id, endorsements, row.kind);
+            const signed = signatures.length > 0;
             return <TouchableOpacity key={row.id} accessibilityRole="button" accessibilityLabel={`${row.kind === "sim" ? "Simulator session" : "Flight"} on ${formatFlightDate(row.date)}. ${signed ? "Countersigned." : ""} Open to countersign.`} onPress={() => openEntry(row)} style={[styles.row, index % 2 === 1 && styles.stripe]}>
               {LOGBOOK_COLUMNS.map((column) => <View key={column.key} style={[styles.cell, { width: column.width }]}>
-                {column.key === "remarks" && signed && <Ionicons name="ribbon" size={12} color={palette.success} />}
-                <Text style={[styles.cellText, !!column.total && styles.num]}>{column.value(row, endorsements)}</Text>
+                {column.key === "date" ? <View style={styles.flex}>
+                  <Text style={styles.cellText}>{formatLogDate(row.date)}</Text>
+                  {row.kind === "sim" && <Text style={[styles.cellText, styles.bold]}>SIM</Text>}
+                  {signed && <Ionicons name="ribbon" size={15} color={palette.success} />}
+                </View> : column.key === "remarks" && signed ? <View style={styles.remarks}>
+                  {!!row.remarks && <Text style={styles.cellText}>{row.remarks}</Text>}
+                  {signatures.map((item) => <View key={item.id}>
+                    <Text style={styles.cellText}>{endorsementLabel(item)}</Text>
+                    <SignatureView path={item.signature} height={38} />
+                  </View>)}
+                </View> : <Text style={[styles.cellText, styles.flex, !!column.total && styles.num]}>{column.value(row, endorsements)}</Text>}
               </View>)}
             </TouchableOpacity>;
           })}
@@ -64,14 +74,14 @@ export default function LogbookTableScreen() {
           <Text style={type.caption}>{status.certification.pilotName} · certified {formatFlightDate(status.certification.certifiedAt.slice(0, 10))}</Text>
         </> : <View style={styles.notice}>
           <Ionicons name={status.status === "changed" ? "alert-circle-outline" : "create-outline"} size={18} color={status.status === "changed" ? palette.danger : palette.muted} />
-          <Text style={[type.caption, styles.flex, status.status === "changed" && { color: palette.danger }]}>{status.status === "changed" ? "Entries on this page changed after you certified it. Certify it again." : "This page has not been certified yet."}</Text>
+          <Text style={[type.caption, styles.flex, status.status === "changed" && { color: palette.danger }]}>{status.status === "changed" ? "This page needs a new signature. Review the entries and totals before signing again." : "This page has not been certified yet."}</Text>
         </View>}
         {status.status !== "certified" && <AppButton compact label={status.status === "changed" ? "Certify Again" : "Certify Page"} icon="checkmark-done-outline" onPress={() => setCertifying(page)} />}
       </View>
       <InfoBox>Times are hours:minutes (UTC for departure and arrival). Flights saved before takeoffs and IFR time were recorded show those columns blank.</InfoBox>
       {!pilotDetails.licenceNumber && <InfoBox>Add your licence number and address in Profile so they appear on the exported logbook.</InfoBox>}
     </>}
-    <CertifyPageModal page={certifying} defaultName={pilotName} savedSignature={pilotDetails.signature} onClose={() => setCertifying(null)} />
+    {certifying && <CertifyPageModal page={certifying} defaultName={pilotName} savedSignature={pilotDetails.signature} onClose={() => setCertifying(null)} />}
   </AppScreen>;
 }
 
@@ -79,7 +89,7 @@ function TotalsRow({ label, totals }: { label: string; totals: Totals }) {
   return <View style={[styles.row, styles.totals]}>
     <View style={[styles.cell, { width: LABEL_WIDTH }]}><Text style={[styles.headText, styles.totalLabel]}>{label}</Text></View>
     {LOGBOOK_COLUMNS.slice(TOTALS_LABEL_SPAN).map((column) => <View key={column.key} style={[styles.cell, { width: column.width }, !column.total && column.key !== "remarks" && styles.blank]}>
-      {column.total ? <Text style={[styles.cellText, styles.num, styles.bold]}>{formatColumnTotal(column, totals)}</Text> : null}
+      {column.total ? <Text style={[styles.cellText, styles.flex, styles.num, styles.bold]}>{formatColumnTotal(column, totals)}</Text> : null}
     </View>)}
   </View>;
 }
@@ -92,7 +102,8 @@ const styles = StyleSheet.create({
   cell: { borderRightWidth: 1, borderBottomWidth: 1, borderColor: palette.border, paddingHorizontal: 5, paddingVertical: 5, flexDirection: "row", gap: 3, alignItems: "flex-start" },
   groupCell: { backgroundColor: palette.navy, justifyContent: "center" }, groupText: { fontFamily: font.semibold, fontSize: 11, lineHeight: 15, color: palette.surface, textAlign: "center", flex: 1 },
   headCell: { backgroundColor: "#EAF0F6", justifyContent: "center" }, headText: { fontFamily: font.semibold, fontSize: 10, lineHeight: 14, color: palette.navy, textAlign: "center", flex: 1 },
-  cellText: { fontFamily: font.regular, fontSize: 11, lineHeight: 15, color: palette.navy, flex: 1 }, num: { textAlign: "right", fontVariant: ["tabular-nums"] }, bold: { fontFamily: font.semibold },
+  remarks: { flex: 1, gap: 6 },
+  cellText: { fontFamily: font.regular, fontSize: 11, lineHeight: 15, color: palette.navy }, num: { textAlign: "right", fontVariant: ["tabular-nums"] }, bold: { fontFamily: font.semibold },
   totals: { backgroundColor: palette.soft }, totalLabel: { textAlign: "right" }, blank: { backgroundColor: "#E9EDF1" },
   certification: { gap: 10, alignItems: "flex-start" }, notice: { flexDirection: "row", gap: 8, alignItems: "center", alignSelf: "stretch" },
 });

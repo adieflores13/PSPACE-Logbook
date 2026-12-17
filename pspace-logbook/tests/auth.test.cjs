@@ -14,6 +14,7 @@ function source(path, dependencies = {}, globals = {}) {
   return module.exports;
 }
 const formats = source("utils/flight-format.ts");
+const history = source("utils/record-history.ts");
 test("mobile registration mirrors PSPACE password and age requirements", () => {
   const validation = source("utils/auth-validation.ts", { "@/utils/flight-format": formats });
   assert.equal(validation.passwordError("Existing1!"), null);
@@ -34,7 +35,7 @@ function repository(t) {
       withExclusiveTransactionAsync: async (action) => { db.exec("BEGIN IMMEDIATE"); try { await action(adapter); db.exec("COMMIT"); } catch (error) { db.exec("ROLLBACK"); throw error; } },
     }; return adapter;
   } };
-  return source("services/local-records.ts", { "expo-sqlite": sqlite });
+  return source("services/local-records.ts", { "expo-sqlite": sqlite, "@/utils/record-history": history });
 }
 test("accounts isolate aircraft, flights, cached identity and registration uniqueness", async (t) => {
   const repo = repository(t);
@@ -68,13 +69,74 @@ test("legacy records require consent and may only be assigned to one account", a
 test("web storage commits an import and ownership claim without exposing it to other accounts", async () => {
   const values = new Map();
   const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
-  const repo = source("services/local-records.web.ts", {}, { globalThis: { localStorage: storage } });
+  const repo = source("services/local-records.web.ts", { "@/utils/record-history": history }, { globalThis: { localStorage: storage } });
   await repo.saveAircraft({ id: "old", registration: "OLD" });
   await repo.resolveLegacyRecords("one", true);
   assert.equal((await repo.loadAircraft("one")).length, 1);
   assert.equal((await repo.loadAircraft("two")).length, 0);
   await assert.rejects(repo.resolveLegacyRecords("two", true));
 });
+function browserRepository() {
+  const values = new Map();
+  const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  return source("services/local-records.web.ts", { "@/utils/record-history": history }, { globalThis: { localStorage: storage } });
+}
+
+for (const [platform, create] of [["native", repository], ["web", browserRepository]]) {
+  test(platform + ": agreement acceptance is per account and requires the full current version", async (t) => {
+    const repo = create(t);
+    const { AGREEMENT_VERSION, isCurrentAgreement } = source("utils/agreement.ts");
+    const receipt = { version: AGREEMENT_VERSION, acceptedAt: new Date().toISOString(), clauses: ["responsibility", "signatures", "recognition"] };
+    await repo.saveSetting("agreement", receipt, "one");
+    assert.equal(isCurrentAgreement(await repo.loadSetting("agreement", "one")), true);
+    assert.equal(isCurrentAgreement(await repo.loadSetting("agreement", "two")), false);
+    assert.equal(isCurrentAgreement({ ...receipt, clauses: ["signatures", "recognition"] }), false);
+    assert.equal(isCurrentAgreement({ ...receipt, version: "previous" }), false);
+    assert.equal(isCurrentAgreement({ ...receipt, acceptedAt: "invalid" }), false);
+  });
+
+  test(platform + ": changes retain history, protect linked aircraft and reject stale or cross-account writes", async (t) => {
+    const repo = create(t);
+    const owner = "one";
+    const before = { id: "a", registration: "N123", createdAt: "2026-01-01" };
+    const flight = { id: "f", aircraftId: "a", remarks: "first" };
+    const session = { id: "s", durationMinutes: 85 };
+    await repo.saveAircraft(before, owner);
+    await repo.saveFlight(flight, owner);
+    await repo.saveCollection("sim-sessions", [session], owner);
+    const change = (kind, original, after = null, account = owner) =>
+      repo.commitChange(account, { kind, before: original, after, changedAt: new Date().toISOString() });
+    await assert.rejects(change("aircraft", before), /linked/);
+    await assert.rejects(change("flight", flight, null, "two"));
+    await assert.rejects(change("flight", flight, { ...flight, revision: 1 }), /no changes/);
+    await assert.rejects(change("flight", flight, { ...flight, revision: 1, aircraftId: "missing" }));
+    assert.equal((await repo.loadHistory(owner)).length, 0);
+    const edited = { ...flight, remarks: "corrected", revision: 1 };
+    await change("flight", flight, edited);
+    await assert.rejects(change("flight", flight), /changed/);
+    assert.equal((await repo.loadFlights(owner))[0].remarks, "corrected");
+    const revised = { ...session, durationMinutes: 95, revision: 1 };
+    await change("sim", session, revised);
+    assert.equal((await repo.loadCollection("sim-sessions", owner))[0].durationMinutes, 95);
+    const plane = { ...before, registration: "N456", revision: 1 };
+    await change("aircraft", before, plane);
+    assert.equal((await repo.loadAircraft(owner))[0].registration, "N456");
+    await assert.rejects(change("aircraft", plane), /linked/);
+    await change("sim", revised);
+    await change("flight", edited);
+    await change("aircraft", plane);
+    assert.equal((await repo.loadAircraft(owner)).length, 0);
+    assert.equal((await repo.loadFlights(owner)).length, 0);
+    assert.equal((await repo.loadCollection("sim-sessions", owner)).length, 0);
+    const changes = await repo.loadHistory(owner);
+    assert.equal(changes.length, 6);
+    assert.equal(changes[0].after, null);
+    assert.equal(changes[5].before.remarks, "first");
+    assert.equal(changes[5].after.remarks, "corrected");
+    assert.equal((await repo.loadHistory("two")).length, 0);
+  });
+}
+
 test("the API omits browser cookies and handles relative profile images and error JSON", async () => {
   let request;
   const api = source("services/auth-api.ts", {}, {

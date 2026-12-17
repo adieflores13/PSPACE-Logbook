@@ -1,0 +1,17 @@
+import groovy.json.JsonSlurper
+
+// Replace Expo's generated debug signing only after the app's Android DSL is complete.
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.extensions.getByName('androidComponents').finalizeDsl { android ->
+            def credentialsDir = new File(project.rootDir, '../.credentials/android')
+            def credentials = new JsonSlurper().parse(new File(credentialsDir, 'release.json'))
+            def signing = android.signingConfigs.maybeCreate('pspaceRelease')
+            signing.storeFile = new File(credentialsDir, 'release.jks')
+            signing.storePassword = credentials.password
+            signing.keyAlias = credentials.alias
+            signing.keyPassword = credentials.password
+            android.buildTypes.getByName('release').signingConfig = signing
+        }
+    }
+}

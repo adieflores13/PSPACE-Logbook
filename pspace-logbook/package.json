@@ -1,7 +1,7 @@
 {
   "name": "pspace-logbook",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "scripts": {
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
@@ -10,6 +10,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "node --test tests/*.test.cjs",
+    "build:android:apk": "node scripts/build-android-apk.cjs",
     "backend:install": "npm --prefix backend install",
     "backend:dev": "npm --prefix backend run dev",
     "backend:build": "npm --prefix backend run build",

@@ -5,15 +5,16 @@ import {
   Alert,
   Image,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppModal as Modal } from "@/components/ui/app-modal";
 import Svg, { Circle, Ellipse, Path } from "react-native-svg";
 
 import { AppButton, AppScreen, FormField, InfoBox } from "@/components/ui/app-ui";
@@ -26,6 +27,7 @@ import { useAuth } from "@/context/auth-context";
 import { DecisionModal } from "@/components/ui/decision-modal";
 import { DateField } from "@/components/ui/date-field";
 import type { LocalProfile } from "@/types/records";
+import { isCompactWidth } from "@/utils/responsive-layout";
 
 function CadetAvatar({ size }: { size: number }) {
   return (
@@ -49,6 +51,8 @@ type MenuItem = {
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = isCompactWidth(width, fontScale);
   const { flights } = useFlights();
   const { pilotDetails } = useLogbookRecords();
   const { profile, isLoading, error, reload, updateProfile } = useProfile();
@@ -128,12 +132,17 @@ export default function ProfileScreen() {
 
   const menuItems: MenuItem[] = [
     { label: "Personal Information", icon: "person-outline", onPress: openEditModal },
-    { label: "Licence & Address", icon: "card-outline", onPress: () => router.push("/pilot_details") },
+    { label: "Licence, Address & Signature", icon: "card-outline", onPress: () => router.push("/pilot_details") },
+    { label: "Record History", icon: "time-outline", onPress: () => router.push("/record_history") },
+    { label: "Logbook Agreement", icon: "document-text-outline", onPress: () => router.push("/logbook_agreement") },
     { label: "Documents & Certificates", icon: "clipboard-outline" },
     { label: "Schools & Instructors", icon: "school-outline" },
     { label: "Flight Preference", icon: "layers-outline" },
     { label: "Security & Privacy", icon: "shield-checkmark-outline" },
   ];
+  const avatar = profile.profileImage
+    ? <Image source={{ uri: profile.profileImage }} style={styles.avatar} />
+    : <View style={styles.avatarClip}><CadetAvatar size={56} /></View>;
 
   return (
     <AppScreen title="Profile" tab="profile" muted>
@@ -148,16 +157,12 @@ export default function ProfileScreen() {
         accessibilityLabel="Edit your profile"
         accessibilityState={{ disabled: isLoading }}
         disabled={isLoading}
-        style={styles.profileCard}
+        style={[styles.profileCard, compact && styles.compactProfileCard]}
         activeOpacity={0.8}
         onPress={openEditModal}
       >
-        {profile.profileImage ? (
-          <Image source={{ uri: profile.profileImage }} style={styles.avatar} />
-        ) : (
-          <View style={styles.avatarClip}><CadetAvatar size={56} /></View>
-        )}
-        <View style={styles.flex}>
+        {compact ? <View style={styles.profileTopRow}>{avatar}<Ionicons color={palette.muted} name="chevron-forward" size={20} /></View> : avatar}
+        <View style={compact ? styles.profileIdentity : styles.flex}>
           <Text style={type.heading}>{profile.fullName}</Text>
           {!!profile.email && <Text style={type.caption}>{profile.email}</Text>}
           <Text style={type.caption}>{profile.role === "instructor" ? "Instructor" : "Student"}</Text>
@@ -165,7 +170,7 @@ export default function ProfileScreen() {
           {!!pilotDetails.licenceNumber && <Text style={type.caption}>Licence: {pilotDetails.licenceNumber}</Text>}
           {!!profile.academy && <Text style={type.caption}>{profile.academy}</Text>}
         </View>
-        <Ionicons color={palette.muted} name="chevron-forward" size={20} />
+        {!compact && <Ionicons color={palette.muted} name="chevron-forward" size={20} />}
       </TouchableOpacity>
 
       <View style={styles.statsRow}>
@@ -210,15 +215,16 @@ export default function ProfileScreen() {
       <AppButton label="Sign Out" variant="outline" icon="log-out-outline" onPress={() => { setLogoutError(""); setLogoutVisible(true); }} />
       <DecisionModal visible={logoutVisible} title="Sign out of Logbook?" description="Your aircraft and flights stay on this device, separate from other PSPACE accounts." icon="log-out-outline" primaryLabel="Sign Out" onPrimary={() => { setLogoutBusy(true); void signOut().catch((cause) => setLogoutError(cause.message)).finally(() => setLogoutBusy(false)); }} secondaryLabel="Cancel" onSecondary={() => setLogoutVisible(false)} loading={logoutBusy} error={logoutError} />
 
-      <Modal animationType="slide" transparent visible={isEditing} onRequestClose={closeEditModal}>
+      <Modal animationType="slide" transparent statusBarStyle="dark" visible={isEditing} onRequestClose={closeEditModal}>
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, { paddingTop: insets.top + 12 }]}
         >
           <View style={styles.modalContent} accessibilityViewIsModal>
             <ScrollView
               contentContainerStyle={[styles.modalScroll, { paddingBottom: Math.max(insets.bottom, 20) }]}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
               showsVerticalScrollIndicator={false}
             >
               <View style={styles.modalHeader}>
@@ -294,6 +300,9 @@ const styles = StyleSheet.create({
   muted: { color: palette.muted },
   error: { ...type.caption, color: palette.danger },
   profileCard: { ...surfaces.card, flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 8, minHeight: 90 },
+  compactProfileCard: { flexDirection: "column", alignItems: "stretch" },
+  profileTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  profileIdentity: { minWidth: 0 },
   avatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: palette.border },
   avatarClip: { width: 56, height: 56, borderRadius: 28, overflow: "hidden" },
   statsRow: { flexDirection: "row", gap: 10 },

@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { usePathname, useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { AppModal as Modal } from "@/components/ui/app-modal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { font, palette, type } from "@/constants/ui";
 import { useProfile } from "@/context/profile-context";
@@ -76,12 +77,12 @@ export default function Sidebar({ visible, onClose }: { visible: boolean; onClos
     pendingRoute.current = pathname !== route ? route : null;
     onClose();
   };
-  return <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} onShow={() => { presented.current = true; if (latestVisible.current) openDrawer(); }}>
+  return <Modal transparent statusBarStyle="dark" visible={mounted} animationType="none" onRequestClose={onClose} onShow={() => { presented.current = true; if (latestVisible.current) openDrawer(); }}>
     <View style={styles.overlay} pointerEvents={visible ? "auto" : "none"}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]} />
       <Pressable accessibilityLabel="Close navigation menu" style={StyleSheet.absoluteFill} onPress={onClose} />
       <Animated.View accessibilityViewIsModal style={[styles.drawer, { width: drawerWidth, paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 12), transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-drawerWidth, 0] }) }] }]}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close menu" style={styles.close} onPress={onClose}><Ionicons name="close" size={24} color={palette.navy} /></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close menu" style={[styles.close, { top: insets.top + 4 }]} onPress={onClose}><Ionicons name="close" size={24} color={palette.navy} /></TouchableOpacity>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.brand}><Image source={require("@/assets/images/logo-with-map.png")} style={styles.logo} resizeMode="contain" /><Text style={styles.brandTitle}>PILOT LOGBOOK</Text></View>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open profile" style={styles.profile} onPress={() => navigate("/profile")}><View style={styles.avatar}>{profile.profileImage ? <Image source={{ uri: profile.profileImage }} style={styles.avatar} /> : <Ionicons name="person" size={26} color={palette.navy} />}</View><View style={styles.flex}><Text style={type.label}>{profile.fullName}</Text><Text style={styles.meta}>{profile.role === "instructor" ? "Instructor" : "Student"}{profile.studentId ? " · " + profile.studentId : ""}</Text>{profile.academy && <Text style={styles.meta}>{profile.academy}</Text>}</View></TouchableOpacity>

@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, View } from "react-native";
 import { AppButton, AppScreen, FormField, InfoBox, SelectField } from "@/components/ui/app-ui";
 import { DateField } from "@/components/ui/date-field";
@@ -11,7 +11,7 @@ import { palette, surfaces, type } from "@/constants/ui";
 import { useAircraft } from "@/context/aircraft-context";
 import { useFlights } from "@/context/flight-context";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
-import type { AddFlightInput, EngineCode, OperationCode, PicCapacity } from "@/types/records";
+import type { AddFlightInput, EngineCode, Flight, OperationCode, PicCapacity } from "@/types/records";
 import { formatClockDuration, formatFlightDate, minutesBetween, parseOptionalDuration, todayISO } from "@/utils/flight-format";
 import { engineFromAircraft, operationFromAircraft, pilotFunctionLabel } from "@/utils/flight-record";
 import { validateFlightInput } from "@/utils/flight-validation";
@@ -23,39 +23,59 @@ const PORTION_OPTIONS = [{ value: "none", label: "None" }, { value: "all", label
 
 /** Minutes for a None / Whole flight / Part choice. */
 const portion = (mode: Portion, text: string, total: number) => (mode === "none" ? 0 : mode === "all" ? total : parseOptionalDuration(text));
+const initialPortion = (minutes: number, total: number): Portion => !minutes ? "none" : minutes === total ? "all" : "part";
+const durationText = (minutes?: number) => minutes ? formatClockDuration(minutes) : "";
+
+function initialRole(flight?: Flight): Role {
+  if (!flight) return "PIC";
+  const { durationMinutes: total, instructorMinutes, picMinutes, dualMinutes, copilotMinutes } = flight;
+  if (picMinutes === total && instructorMinutes === total) return "Instructor";
+  if (picMinutes === total && !instructorMinutes) return "PIC";
+  if (dualMinutes === total) return "Dual";
+  if (copilotMinutes === total) return "Co-pilot";
+  return "Split";
+}
 
 export default function AddFlightEntryScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ period?: string }>();
+  const params = useLocalSearchParams<{ period?: string; selectedAircraftId?: string; editId?: string }>();
   const { aircraft } = useAircraft();
-  const { addFlight } = useFlights();
-  const initial = useRef({ date: todayISO(), night: (params.period === "Night" ? "all" : "none") as Portion }).current;
-  const [date, setDate] = useState(initial.date);
-  const [departure, setDeparture] = useState("");
-  const [destination, setDestination] = useState("");
-  const [blockOff, setBlockOff] = useState("");
-  const [blockOn, setBlockOn] = useState("");
-  const [aircraftId, setAircraftId] = useState("");
-  const [operation, setOperation] = useState<OperationCode>("SP");
-  const [engine, setEngine] = useState<EngineCode>("");
-  const [picName, setPicName] = useState("SELF");
-  const [instructor, setInstructor] = useState("");
-  const [role, setRole] = useState<Role>("PIC");
-  const [split, setSplit] = useState({ pic: "", copilot: "", dual: "", instructor: "" });
-  const [picCapacity, setPicCapacity] = useState<PicCapacity>("");
-  const [nightMode, setNightMode] = useState<Portion>(initial.night);
-  const [nightText, setNightText] = useState("");
-  const [ifrMode, setIfrMode] = useState<Portion>("none");
-  const [ifrText, setIfrText] = useState("");
-  const [counts, setCounts] = useState({ takeoffsDay: "0", takeoffsNight: "0", landingsDay: "0", landingsNight: "0" });
-  const [remarks, setRemarks] = useState("");
-  const [weather, setWeather] = useState("");
+  const { flights, addFlight, updateFlight } = useFlights();
+  const original = useRef(flights.find((item) => item.id === params.editId)).current;
+  const [date, setDate] = useState(original?.date ?? todayISO());
+  const [departure, setDeparture] = useState(original?.departure ?? "");
+  const [destination, setDestination] = useState(original?.destination ?? "");
+  const [blockOff, setBlockOff] = useState(original?.blockOff ?? "");
+  const [blockOn, setBlockOn] = useState(original?.blockOn ?? "");
+  const [aircraftId, setAircraftId] = useState(original?.aircraftId ?? "");
+  const [operation, setOperation] = useState<OperationCode>(original?.operation ?? "SP");
+  const [engine, setEngine] = useState<EngineCode>(original?.engine ?? "");
+  const [picName, setPicName] = useState(original?.picName ?? "SELF");
+  const [instructor, setInstructor] = useState(original?.instructor ?? "");
+  const [role, setRole] = useState<Role>(initialRole(original));
+  const [split, setSplit] = useState({
+    pic: durationText(original?.picMinutes), copilot: durationText(original?.copilotMinutes),
+    dual: durationText(original?.dualMinutes), instructor: durationText(original?.instructorMinutes),
+  });
+  const [picCapacity, setPicCapacity] = useState<PicCapacity>(original?.picCapacity ?? "");
+  const [nightMode, setNightMode] = useState<Portion>(original ? initialPortion(original.nightMinutes, original.durationMinutes) : params.period === "Night" ? "all" : "none");
+  const [nightText, setNightText] = useState(durationText(original?.nightMinutes));
+  const [ifrMode, setIfrMode] = useState<Portion>(original ? initialPortion(original.ifrMinutes, original.durationMinutes) : "none");
+  const [ifrText, setIfrText] = useState(durationText(original?.ifrMinutes));
+  const [counts, setCounts] = useState({
+    takeoffsDay: String(original?.takeoffsDay ?? 0), takeoffsNight: String(original?.takeoffsNight ?? 0),
+    landingsDay: String(original?.landingsDay ?? 0), landingsNight: String(original?.landingsNight ?? 0),
+  });
+  const [remarks, setRemarks] = useState(original?.remarks ?? "");
+  const [weather, setWeather] = useState(original?.weather ?? "");
   const [picker, setPicker] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [error, setError] = useState("");
   const selected = aircraft.find((item) => item.id === aircraftId);
+  const registration = original?.aircraftId === aircraftId ? original.aircraftRegistration : selected?.registration;
+  const aircraftType = original?.aircraftId === aircraftId ? original.aircraftType : selected?.makeModelVariant.replaceAll(" / ", " ");
 
   const total = minutesBetween(blockOff, blockOn);
   const known = Number.isFinite(total) && total > 0 ? total : 0;
@@ -68,18 +88,25 @@ export default function AddFlightEntryScreen() {
     nightMinutes: portion(nightMode, nightText, known), ifrMinutes: portion(ifrMode, ifrText, known),
     picMinutes: fn.pic, copilotMinutes: fn.copilot, dualMinutes: fn.dual, instructorMinutes: fn.instructor, ...counts,
   };
-  const dirty = date !== initial.date || nightMode !== initial.night || picName !== "SELF" || role !== "PIC" || ifrMode !== "none" || !!picCapacity
-    || [departure, destination, blockOff, blockOn, aircraftId, instructor, remarks, weather, nightText, ifrText, ...Object.values(split)].some((value) => value.length > 0)
-    || Object.values(counts).some((value) => value !== "0");
+  const draft = JSON.stringify({ input, role, split, picCapacity, nightMode, nightText, ifrMode, ifrText });
+  const initialDraft = useRef(draft).current;
+  const dirty = initialDraft !== draft;
   const guard = useUnsavedChanges(dirty, saving);
 
-  const chooseAircraft = (id: string) => {
+  const chooseAircraft = useCallback((id: string) => {
     const item = aircraft.find((entry) => entry.id === id);
+    if (!item) return;
     setAircraftId(id);
     // Prefill from the aircraft record; the pilot can still change both.
     setEngine(engineFromAircraft(item));
     setOperation(operationFromAircraft(item));
-  };
+  }, [aircraft]);
+  useEffect(() => {
+    if (params.selectedAircraftId && aircraft.some((item) => item.id === params.selectedAircraftId)) {
+      chooseAircraft(params.selectedAircraftId);
+      router.setParams({ selectedAircraftId: undefined });
+    }
+  }, [aircraft, params.selectedAircraftId, router, chooseAircraft]);
   const chooseRole = (value: Role) => {
     setRole(value);
     if (value === "Dual" && picName === "SELF") setPicName(instructor);
@@ -95,16 +122,18 @@ export default function AddFlightEntryScreen() {
     if (savingRef.current) return;
     savingRef.current = true; setSaving(true); setError("");
     try {
-      await addFlight(input);
+      if (original) await updateFlight(original, input);
+      else await addFlight(input);
       setReviewing(false);
-      guard.allowExit(() => router.dismissTo("/flights"));
+      guard.allowExit(() => original && router.canGoBack() ? router.back() : router.dismissTo("/flights"));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to save this flight."); }
     finally { savingRef.current = false; setSaving(false); }
   }
   const count = (key: keyof typeof counts, label: string) => <View style={styles.countField}><FormField label={label} value={counts[key]} onChangeText={(value) => setCounts((current) => ({ ...current, [key]: value }))} keyboardType="number-pad" maxLength={3} selectTextOnFocus editable={!saving} /></View>;
   const splitField = (key: keyof typeof split, label: string) => <FormField layout="row" label={label} value={split[key]} onChangeText={(value) => setSplit((current) => ({ ...current, [key]: value }))} keyboardType="numbers-and-punctuation" placeholder="H:MM" editable={!saving} />;
 
-  return <AppScreen title="Add Flight Entry">
+  if (params.editId && !original) return <AppScreen title="Edit Flight"><InfoBox>This flight is no longer available.</InfoBox></AppScreen>;
+  return <AppScreen title={original ? "Edit Flight" : "Add Flight Entry"}>
     <Section title="Route and time" icon="navigate-outline">
       <DateField layout="row" label="Date" value={date} onChange={setDate} disabled={saving} />
       <FormField layout="row" label="Departure" value={departure} onChangeText={setDeparture} placeholder="ICAO code, e.g. RPLL" autoCapitalize="characters" autoCorrect={false} editable={!saving} />
@@ -115,8 +144,9 @@ export default function AddFlightEntryScreen() {
     </Section>
 
     <Section title="Aircraft" icon="airplane-outline">
-      <SelectField layout="row" label="Aircraft" value={selected ? selected.registration + " - " + selected.makeModelVariant.replaceAll(" / ", " ") : aircraft.length ? "Select an aircraft" : "No saved aircrafts"} onPress={() => setPicker(true)} disabled={!aircraft.length || saving} />
-      {!aircraft.length && <><InfoBox>Add an aircraft before recording a flight.</InfoBox><AppButton compact label="Add Aircraft" variant="outline" onPress={() => router.push("/aircraft_registration")} /></>}
+      <SelectField layout="row" label="Aircraft" value={selected ? registration + " - " + aircraftType : aircraft.length ? "Select an aircraft" : "No saved aircrafts"} onPress={() => setPicker(true)} disabled={!aircraft.length || saving} />
+      {!aircraft.length && <InfoBox>Add an aircraft before recording a flight.</InfoBox>}
+      <AppButton compact label="Add Aircraft" variant="outline" disabled={saving} onPress={() => router.push({ pathname: "/aircraft_registration", params: { returnTo: "flight" } })} />
       <SegmentedControl label="Operation" value={operation} onChange={setOperation} disabled={saving} options={[{ value: "SP", label: "Single-pilot" }, { value: "MP", label: "Multi-pilot" }]} />
       {operation === "SP" && <SegmentedControl label="Engine" value={engine} onChange={setEngine} disabled={saving} options={[{ value: "SE", label: "Single-engine (SE)" }, { value: "ME", label: "Multi-engine (ME)" }]} />}
     </Section>
@@ -151,11 +181,12 @@ export default function AddFlightEntryScreen() {
 
     <InfoBox>Times are UTC. Total time runs from when the aircraft first moves for takeoff until it comes to rest. Times can be typed as H:MM or decimal hours.</InfoBox>
     {error && !reviewing ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-    <View style={styles.actions}><AppButton compact label="Save Flight" disabled={!selected || saving} onPress={review} /><AppButton compact label="Cancel" variant="outline" disabled={saving} onPress={() => router.back()} /></View>
+    <View style={styles.actions}><AppButton compact label={original ? "Save Changes" : "Save Flight"} disabled={!selected || saving || (!!original && !dirty)} onPress={review} /><AppButton compact label="Cancel" variant="outline" disabled={saving} onPress={() => router.back()} /></View>
     <SelectionSheet visible={picker} title="Choose an aircraft" selected={aircraftId} options={aircraft.map((item) => ({ value: item.id, label: item.registration, description: [item.makeModelVariant.replaceAll(" / ", " "), item.engineCategory, item.pilotOperation].filter(Boolean).join(" · ") }))} onSelect={chooseAircraft} onClose={() => setPicker(false)} />
-    <DecisionModal visible={reviewing} title="Confirm Flight Entry?" icon="airplane-outline" primaryLabel="Confirm" onPrimary={() => { void save(); }} secondaryLabel="Cancel" onSecondary={() => setReviewing(false)} loading={saving} error={error}>
+    <DecisionModal visible={reviewing} title={original ? "Update Flight?" : "Confirm Flight Entry?"} icon="airplane-outline" primaryLabel="Confirm" onPrimary={() => { void save(); }} secondaryLabel="Cancel" onSecondary={() => setReviewing(false)} loading={saving} error={error}>
+      {original && <Text style={type.caption}>Previous signatures stay with the old version. Sign the revised entry and affected pages again.</Text>}
       <Text style={styles.confirmText}>{formatFlightDate(date)}</Text>
-      <Text style={styles.confirmText}>{selected?.registration} · {departure.trim().toUpperCase()} {blockOff} → {destination.trim().toUpperCase()} {blockOn} UTC</Text>
+      <Text style={styles.confirmText}>{registration} · {departure.trim().toUpperCase()} {blockOff} → {destination.trim().toUpperCase()} {blockOn} UTC</Text>
       <Text style={type.caption}>Total {formatClockDuration(known)} · {operation === "MP" ? "Multi-pilot" : `Single-pilot ${engine}`} · {pilotFunctionLabel({ picMinutes: input.picMinutes, copilotMinutes: input.copilotMinutes, dualMinutes: input.dualMinutes, instructorMinutes: input.instructorMinutes, picCapacity: input.picCapacity })}</Text>
       <Text style={type.caption}>PIC: {picName.trim()}{input.nightMinutes ? ` · Night ${formatClockDuration(input.nightMinutes)}` : ""}{input.ifrMinutes ? ` · IFR ${formatClockDuration(input.ifrMinutes)}` : ""}</Text>
     </DecisionModal>

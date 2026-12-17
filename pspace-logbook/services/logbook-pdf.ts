@@ -5,13 +5,20 @@ import { File, Paths } from "expo-file-system";
 
 import { escapeHtml } from "@/services/aircraft-pdf";
 import type { Endorsement, PageCertification } from "@/types/records";
-import { columnGroups, formatColumnTotal, LOGBOOK_COLUMNS, type LogbookPage, pageCertification, TOTALS_LABEL_SPAN, type Totals } from "@/utils/logbook-table";
+import { columnGroups, endorsementLabel, endorsementsFor, formatColumnTotal, LOGBOOK_COLUMNS, type LogbookPage, type LogbookRow, pageCertification, TOTALS_LABEL_SPAN, type Totals } from "@/utils/logbook-table";
+import { hasSignature, SIGNATURE_VIEWBOX } from "@/utils/signature";
 
-const SIGNATURE_VIEWBOX = "0 0 320 140";
 function signatureSvg(path: string): string {
-  // Signature paths only ever hold M/L commands and numbers; drop anything else before inlining.
-  const safe = path.replace(/[^ML0-9 .-]/g, "");
-  return `<svg class="signature" viewBox="${SIGNATURE_VIEWBOX}" xmlns="http://www.w3.org/2000/svg"><path d="${safe}" fill="none" stroke="#032451" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  if (!hasSignature(path)) return "";
+  return `<svg class="signature" viewBox="${SIGNATURE_VIEWBOX}" xmlns="http://www.w3.org/2000/svg"><path d="${path}" fill="none" stroke="#032451" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+function remarksCell(row: LogbookRow, endorsements: readonly Endorsement[]) {
+  const signed = endorsementsFor(row.id, endorsements, row.kind).map((item) => {
+    const label = [endorsementLabel(item), item.signerLicence, item.operator, item.signedAt.slice(0, 10)].filter(Boolean).join(" · ");
+    return `<div class="endorsement"><span>${escapeHtml(label)}</span>${signatureSvg(item.signature)}</div>`;
+  });
+  return `<td>${escapeHtml(row.remarks)}${signed.join("")}</td>`;
 }
 
 function totalsRow(label: string, totals: Totals): string {
@@ -31,16 +38,19 @@ export function buildLogbookPdfHtml({ pilotName, licenceNumber, address = "", pa
   const width = LOGBOOK_COLUMNS.reduce((sum, column) => sum + column.width, 0);
   const cols = LOGBOOK_COLUMNS.map((column) => `<col style="width:${((column.width / width) * 100).toFixed(2)}%" />`).join("");
   const body = pages.map((page) => {
-    const rows = page.rows.map((row) => `<tr>${LOGBOOK_COLUMNS.map((column) => `<td class="${column.total ? "num" : ""}">${escapeHtml(column.value(row, endorsements))}</td>`).join("")}</tr>`).join("");
-    const { status, certification } = pageCertification(page, certifications);
+    const rows = page.rows.map((row) => `<tr>${LOGBOOK_COLUMNS.map((column) =>
+      column.key === "remarks" ? remarksCell(row, endorsements) :
+        `<td class="${column.total ? "num" : ""}">${escapeHtml(column.value(row, endorsements))}</td>`
+    ).join("")}</tr>`).join("");
+    const { status, certification } = pageCertification(page, certifications, endorsements);
     const certified = status === "certified" && certification
-      ? `<p class="cert"><strong>I certify that the entries in this log are true.</strong> ${escapeHtml(certification.pilotName)}, ${escapeHtml(certification.certifiedAt.slice(0, 10))}</p>${signatureSvg(certification.signature)}`
-      : `<p class="cert"><strong>I certify that the entries in this log are true.</strong></p><p class="unsigned">${status === "changed" ? "Entries changed after this page was certified. Not certified." : "Not yet certified by the pilot."}</p>`;
+      ? `<p class="cert"><strong>I certify that the entries in this log are true.</strong><br/>${escapeHtml(certification.pilotName)}, ${escapeHtml(certification.certifiedAt.slice(0, 10))}</p>`
+      : `<p class="cert"><strong>I certify that the entries in this log are true.</strong></p><p class="unsigned">${status === "changed" ? "Current page contents need recertification. Not certified." : "Not yet certified by the pilot."}</p>`;
     return `<section class="page">
       <p class="page-head">Page ${page.number} of ${pages.length}</p>
       <table><colgroup>${cols}</colgroup><thead><tr class="groups">${groups}</tr><tr>${labels}</tr></thead>
         <tbody>${rows}${totalsRow("Total this page", page.thisPage)}${totalsRow("Total from previous pages", page.previous)}${totalsRow("Total time", page.total)}</tbody></table>
-      <div class="cert-box">${certified}<p class="sig-label">Pilot's signature</p></div>
+      <div class="cert-box"><div>${certified}</div><div>${status === "certified" && certification ? signatureSvg(certification.signature) : ""}<p class="sig-label">Pilot's signature</p></div></div>
     </section>`;
   }).join("\n");
   return `<!DOCTYPE html>
@@ -62,9 +72,12 @@ export function buildLogbookPdfHtml({ pilotName, licenceNumber, address = "", pa
     td.num { text-align: right; white-space: nowrap; } td.blank { background: #F5F7FA; }
     tr { break-inside: avoid; page-break-inside: avoid; } tbody tr:nth-child(even) td { background: #FAFBFC; }
     .totals th { text-align: right; background: #F3F5F8; } .totals td { font-weight: bold; background: #F3F5F8; }
-    .cert-box { margin-top: 8px; display: inline-block; min-width: 260px; border: 0.6px solid #8D99A6; padding: 6px 8px; }
+    .cert-box { margin-top: 6px; display: inline-flex; align-items: center; gap: 18px; break-inside: avoid; border: 0.6px solid #8D99A6; padding: 4px 8px; }
     .cert { font-size: 9px; margin: 0 0 4px; } .unsigned { font-size: 9px; color: #AF3737; margin: 0; }
-    .signature { width: 140px; height: 61px; display: block; } .sig-label { font-size: 8px; color: #697481; margin: 2px 0 0; border-top: 0.6px solid #8D99A6; padding-top: 2px; }
+    .signature { width: 108px; height: 47px; display: block; } .sig-label { min-width: 108px; font-size: 8px; color: #697481; margin: 2px 0 0; border-top: 0.6px solid #8D99A6; padding-top: 2px; }
+    thead th { padding-inline: 1px; }
+    .endorsement { display: flex; align-items: center; gap: 3px; break-inside: avoid; }
+    .endorsement span { flex: 1; min-width: 0; } .endorsement .signature { width: 48px; height: 21px; }
     .note { font-size: 8px; color: #697481; margin-top: 6px; }
   </style>
 </head>

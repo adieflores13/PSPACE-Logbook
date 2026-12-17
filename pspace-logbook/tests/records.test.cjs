@@ -79,6 +79,12 @@ test("flights saved before the EASA columns are filled in from what they recorde
   assert.equal(flight.landingsNight, 3); assert.equal(flight.landingsDay, 0); assert.equal(flight.takeoffsDay, 0);
   assert.equal(flight.nightMinutes, 75); assert.equal(flight.dualMinutes, 75); assert.equal(flight.picMinutes, 0);
   assert.equal(flight.picName, "Capt. Cruz"); assert.equal(flight.engine, "ME"); assert.equal(flight.operation, "SP");
+  const revised = { engineCategory: "Single-Engine", pilotOperation: "Multi-pilot", legacyDefaults: { engineCategory: "Multi-Engine" } };
+  const unchanged = record.normalizeFlight(legacy, revised);
+  assert.equal(unchanged.engine, "ME");
+  assert.equal(unchanged.operation, "SP");
+  assert.equal(record.engineFromAircraft(revised), "SE", "new flights use the latest aircraft defaults");
+  assert.equal(record.operationFromAircraft(revised), "MP");
   const instructing = record.normalizeFlight({ ...legacy, pilotRole: "Instructor", period: "Day" });
   assert.equal(instructing.picMinutes, 75); assert.equal(instructing.instructorMinutes, 75); assert.equal(instructing.picName, "SELF"); assert.equal(instructing.engine, "");
   const current = record.normalizeFlight({ ...legacy, nightMinutes: 20, landingsDay: 1, landingsNight: 1, picMinutes: 75, dualMinutes: 0, copilotMinutes: 0, instructorMinutes: 0, picCapacity: "SPIC", engine: "SE" });
@@ -130,7 +136,18 @@ test("aircraft details resolve exact IDs and PDF output escapes entered values",
 });
 
 const flightRecord = () => loadSource("utils/flight-record.ts");
-const logbookTable = () => loadSource("utils/logbook-table.ts", { "@/utils/flight-record": flightRecord() });
+const signature = loadSource("utils/signature.ts");
+const logbookTable = () => loadSource("utils/logbook-table.ts", { "@/utils/flight-record": flightRecord(), "@/utils/signature": signature });
+
+test("signatures accept multiple strokes, not taps, invalid coordinates or markup", () => {
+  const ink = "M12 20 L20 30 M42 4 L100 57";
+  assert.equal(signature.hasSignature(ink), true);
+  assert.equal(signature.undoStroke(ink), "M12 20 L20 30");
+  assert.equal(signature.undoStroke(signature.undoStroke(ink)), "");
+  for (const invalid of [null, "", "M1 1", "M1 1 L1 1", "M20 90 M90 20", "L10 10", "M1 1 L321 2", "M1 1 L1 141", ink + '"/><script>']) {
+    assert.equal(signature.hasSignature(invalid), false);
+  }
+});
 
 test("logbook table maps flights and FSTD sessions to EASA columns with running page totals", () => {
   const table = logbookTable();
@@ -158,12 +175,26 @@ test("logbook table maps flights and FSTD sessions to EASA columns with running 
   assert.equal(pages[0].thisPage.total, 180); assert.equal(pages[0].thisPage.simTime, 250);
   assert.equal(pages[1].previous.total, 180); assert.equal(pages[1].total.total, 240); assert.equal(pages[1].total.pic, 150);
 
-  const cert = { id: "c", pageNumber: 1, entryIds: ["f1", "f2", "s1"], pilotName: "P", signature: "M1 1 L2 2", certifiedAt: "2026-03-04T00:00:00Z" };
-  assert.equal(table.pageCertification(pages[0], [cert]).status, "certified");
-  assert.equal(table.pageCertification(table.paginate([rows[0], rows[3], rows[1]], 3)[0], [cert]).status, "changed");
-  assert.equal(table.pageCertification(pages[1], [cert]).status, "none");
+  const cert = { id: "c", pageNumber: 1, entryIds: ["f1", "f2", "s1"], pilotName: "P", signature: "M1 1 L2 2", certifiedAt: "2026-03-04T00:00:00Z", snapshot: table.pageSnapshot(pages[0], []) };
+  assert.equal(table.pageCertification(pages[0], [cert], []).status, "certified");
+  const sameCells = table.paginate([{ ...rows[0], revision: 1 }, ...rows.slice(1)], 3);
+  assert.equal(table.pageCertification(sameCells[0], [cert], []).status, "changed", "a revised record cannot reuse an earlier signature");
+  assert.equal(table.pageCertification(pages[0], [{ ...cert, snapshot: undefined }], []).status, "changed");
+  assert.equal(table.pageCertification(table.paginate([rows[0], rows[3], rows[1]], 3)[0], [cert], []).status, "changed");
+  assert.equal(table.pageCertification(pages[1], [cert], []).status, "none");
+  const edited = table.paginate([{ ...rows[0], remarks: "Edited" }, ...rows.slice(1)], 3);
+  assert.equal(table.pageCertification(edited[0], [cert], []).status, "changed");
+  const last = { ...cert, pageNumber: 2, entryIds: [rows[3].id], snapshot: table.pageSnapshot(pages[1], []) };
+  const changedTime = table.paginate([{ ...rows[0], total: 25 }, ...rows.slice(1)], 3);
+  assert.equal(table.pageCertification(changedTime[1], [last], []).status, "changed", "carried totals changed");
 
-  const endorsement = { id: "e", entryId: "f1", kind: "SPIC", signerRole: "FI", signerName: "Capt. Cruz", operationForm: "", signature: "M1 1 L2 2", signedAt: "2026-03-01T12:00:00Z" };
+  const endorsement = { id: "e", entryId: "f1", entryKind: "flight", kind: "SPIC", signerRole: "FI", signerName: "Capt. Cruz", operationForm: "", signature: "M1 1 L2 2", signedAt: "2026-03-01T12:00:00Z" };
+  assert.equal(table.pageCertification(pages[0], [cert], [endorsement]).status, "changed");
+  assert.equal(table.pageCertification(pages[1], [last], [endorsement]).status, "certified", "other page unaffected");
+  assert.equal(table.endorsementsFor("f1", [endorsement], "sim").length, 0);
+  const renewed = { ...cert, certifiedAt: "2026-03-05T01:02:03Z", snapshot: table.pageSnapshot(pages[0], [endorsement]) };
+  assert.equal(table.pageCertification(pages[0], [cert, renewed], [endorsement]).status, "certified");
+  assert.equal(table.pageCertification(pages[0], [renewed], [{ ...endorsement, signature: "M8 8 L10 10" }]).status, "changed");
   assert.equal(table.rowRemarks(rows[0], [endorsement]), "SPIC: signed by FI Capt. Cruz");
   const columns = table.columnGroups();
   assert.equal(columns.reduce((sum, group) => sum + group.span, 0), table.LOGBOOK_COLUMNS.length);
@@ -179,9 +210,22 @@ test("logbook table maps flights and FSTD sessions to EASA columns with running 
   assert.equal(picus.remarks, "PICUS time · Nav");
 });
 
+test("only countersignatures for the current entry revision are active", () => {
+  const { activeEndorsements } = loadSource("utils/record-history.ts");
+  const old = { entryKind: "flight", entryId: "first" };
+  const renewed = { ...old, entryRevision: 1 };
+  const session = { entryKind: "sim", entryId: "first" };
+  const all = [old, renewed, session];
+  const first = { id: "first" };
+  assert.deepEqual(activeEndorsements(all, [first], []), [old]);
+  assert.deepEqual(activeEndorsements(all, [{ ...first, revision: 1 }], [first]), [renewed, session]);
+  assert.deepEqual(activeEndorsements(all, [], []), []);
+  assert.equal(all.length, 3);
+});
+
 test("FSTD sessions, countersignatures and certifications reject incomplete input", () => {
   const formats = loadSource("utils/flight-format.ts");
-  const v = loadSource("utils/logbook-validation.ts", { "@/utils/flight-format": formats });
+  const v = loadSource("utils/logbook-validation.ts", { "@/utils/flight-format": formats, "@/utils/signature": signature });
   const session = { date: "2026-03-02", device: "FNPT II", aircraftType: "", qualificationNumber: "", duration: "1:30", instructor: "", exercise: "" };
   assert.equal(v.validateSimSessionInput(session), null);
   assert.ok(v.validateSimSessionInput({ ...session, device: "FFS" }));
@@ -193,13 +237,16 @@ test("FSTD sessions, countersignatures and certifications reject incomplete inpu
   assert.ok(v.validateEndorsementInput({ ...endorsement, signerName: " " }));
   assert.ok(v.validateEndorsementInput({ ...endorsement, signature: "M10 10" }), "a single tap is not a signature");
   assert.ok(v.validateCertificationInput({ pageNumber: 1, entryIds: [], pilotName: "P", signature: "M1 1 L2 2" }));
-  assert.equal(v.validateCertificationInput({ pageNumber: 1, entryIds: ["f1"], pilotName: "P", signature: "M1 1 L2 2" }), null);
+  const input = { pageNumber: 1, entryIds: ["f1"], pilotName: "P", signature: "M1 1 L2 2", snapshot: "signed page" };
+  assert.equal(v.validateCertificationInput(input), null);
+  assert.ok(v.validateCertificationInput({ ...input, signature: "M1 1" }));
+  assert.ok(v.validateCertificationInput({ ...input, snapshot: undefined }));
 });
 
 test("logbook PDF escapes entries, shows page totals and only trusts current certifications", () => {
   const table = logbookTable();
   const aircraftPdf = loadSource("services/aircraft-pdf.ts", { "@/utils/aircraft-details": {}, "expo-print": {}, "expo-sharing": {}, "expo-file-system": {}, "react-native": { Platform: { OS: "ios" } } });
-  const pdf = loadSource("services/logbook-pdf.ts", { "@/services/aircraft-pdf": aircraftPdf, "@/utils/logbook-table": table, "expo-print": {}, "expo-sharing": {}, "expo-file-system": {}, "react-native": { Platform: { OS: "ios" } } });
+  const pdf = loadSource("services/logbook-pdf.ts", { "@/services/aircraft-pdf": aircraftPdf, "@/utils/logbook-table": table, "@/utils/signature": signature, "expo-print": {}, "expo-sharing": {}, "expo-file-system": {}, "react-native": { Platform: { OS: "ios" } } });
   const plane = { id: "a", engineCategory: "Single-Engine" };
   const rows = table.buildLogbookRows([flightRecord().normalizeFlight({ id: "f1", date: "2026-03-01", createdAt: "x", aircraftId: "a", departure: "<b>RPLL</b>", destination: "RPLC", blockOff: "", blockOn: "", aircraftType: "C172", aircraftRegistration: "RP-C1", durationMinutes: 75, landings: "1", period: "Day", pilotRole: "PIC", instructor: "", remarks: "" }, plane)], [], [plane]);
   const pages = table.paginate(rows);
@@ -209,9 +256,18 @@ test("logbook PDF escapes entries, shows page totals and only trusts current cer
   assert.ok(!html.includes("<script>"));
   assert.ok(html.includes("Total from previous pages"));
   assert.ok(html.includes(">1:15<"));
-  assert.ok(html.includes("Entries changed after this page was certified"));
+  assert.ok(html.includes("Current page contents need recertification"));
   assert.ok(html.includes("PHL-123"));
   assert.ok(html.includes("1 Main St<br />Manila"));
+  const signed = { entryId: "f1", entryKind: "flight", kind: "Instruction", signerName: "John <Doe>", signerRole: "FI", signature: "M7 9 L30 40", signedAt: "2026-03-01T14:00:00Z" };
+  const certification = { snapshot: table.pageSnapshot(pages[0], [signed]), pageNumber: 1, entryIds: ["f1"], pilotName: "Pilot", signature: "M5 2 L25 42", certifiedAt: "2026-03-02T00:00:00Z" };
+  const render = (endorsements) => pdf.buildLogbookPdfHtml({ pilotName: "Pilot", licenceNumber: "", pages, endorsements, certifications: [certification] });
+  const valid = render([signed]);
+  assert.ok(valid.includes("John &lt;Doe&gt;"));
+  assert.ok(valid.includes(signed.signature) && valid.includes(certification.signature));
+  const changed = render([{ ...signed, signature: 'M1 1 L4 4"/><script>' }]);
+  assert.ok(!changed.includes("<script>") && !changed.includes(certification.signature));
+  assert.ok(changed.includes("Not certified."));
 });
 
 test("the native repository survives reopening and enforces aircraft relationships", async (t) => {
@@ -230,7 +286,8 @@ test("the native repository survives reopening and enforces aircraft relationshi
       };
     },
   };
-  const first = loadSource("services/local-records.ts", { "expo-sqlite": sqlite });
+  const dependencies = { "expo-sqlite": sqlite, "@/utils/record-history": loadSource("utils/record-history.ts") };
+  const first = loadSource("services/local-records.ts", dependencies);
   assert.equal((await first.loadAircraft()).length, 0);
   const aircraft = { id: "qa-aircraft", registration: "QA123", makeModelVariant: "Cessna / 172S" };
   const flight = { id: "qa-flight", aircraftId: aircraft.id, remarks: "Saved locally", period: "Night", durationMinutes: 90 };
@@ -240,7 +297,7 @@ test("the native repository survives reopening and enforces aircraft relationshi
   await assert.rejects(first.saveFlight({ ...flight, id: "orphan-flight", aircraftId: "missing" }));
   await first.saveProfile({ fullName: "Test Pilot" });
   await first.saveProfile({ fullName: "Updated Pilot" });
-  const reopened = loadSource("services/local-records.ts", { "expo-sqlite": sqlite });
+  const reopened = loadSource("services/local-records.ts", dependencies);
   assert.equal((await reopened.loadAircraft())[0].registration, "QA123");
   assert.equal((await reopened.loadFlights())[0].remarks, "Saved locally");
   assert.equal((await reopened.loadFlights())[0].period, "Night");
@@ -248,6 +305,15 @@ test("the native repository survives reopening and enforces aircraft relationshi
   assert.equal((await reopened.loadCollection("sim-sessions", "owner-a")).length, 0);
   await reopened.saveCollection("sim-sessions", [{ id: "s1" }], "owner-a");
   await reopened.saveCollection("sim-sessions", [{ id: "s1" }, { id: "s2" }], "owner-a");
-  assert.equal((await loadSource("services/local-records.ts", { "expo-sqlite": sqlite }).loadCollection("sim-sessions", "owner-a")).length, 2);
+  assert.equal((await loadSource("services/local-records.ts", dependencies).loadCollection("sim-sessions", "owner-a")).length, 2);
   assert.equal((await reopened.loadCollection("sim-sessions", "owner-b")).length, 0, "collections are kept per account");
+  const ink = "M12 24 L32 76";
+  await first.saveSetting("pilot-details", { signature: ink }, "owner-a");
+  assert.equal((await reopened.loadSetting("pilot-details", "owner-a")).signature, ink);
+  assert.equal(await reopened.loadSetting("pilot-details", "owner-b"), null);
+  for (const key of ["endorsements", "certifications"]) {
+    await first.saveCollection(key, [{ id: "record", signature: ink }], "owner-a");
+    assert.equal((await reopened.loadCollection(key, "owner-a"))[0].signature, ink);
+    assert.equal((await reopened.loadCollection(key, "owner-b")).length, 0);
+  }
 });

@@ -1,5 +1,6 @@
 import * as SQLite from "expo-sqlite";
-import type { Aircraft, Flight, LocalProfile } from "@/types/records";
+import type { Aircraft, Flight, LocalProfile, RecordChange, SimSession } from "@/types/records";
+import { applyChange, checkChange } from "@/utils/record-history";
 import type { AccountUser } from "@/types/auth";
 let database: Promise<SQLite.SQLiteDatabase> | undefined;
 async function getDatabase() {
@@ -14,7 +15,8 @@ async function getDatabase() {
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS account_aircraft (owner TEXT NOT NULL, id TEXT NOT NULL, registration TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(owner, id), UNIQUE(owner, registration));
         CREATE TABLE IF NOT EXISTS account_flights (owner TEXT NOT NULL, id TEXT NOT NULL, aircraft_id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(owner, id), FOREIGN KEY(owner, aircraft_id) REFERENCES account_aircraft(owner, id));
-        PRAGMA user_version = 2;
+        CREATE TABLE IF NOT EXISTS record_history (owner TEXT NOT NULL, payload TEXT NOT NULL);
+        PRAGMA user_version = 3;
       `);
       return db;
     })().catch((error) => { database = undefined; throw error; });
@@ -40,8 +42,51 @@ export async function saveFlight(flight: Flight, owner?: string): Promise<void> 
   else await db.runAsync("INSERT INTO flights (id, aircraft_id, payload) VALUES (?, ?, ?)", flight.id, flight.aircraftId, JSON.stringify(flight));
 }
 
+export async function loadHistory(owner: string): Promise<RecordChange[]> {
+  const rows = await (await getDatabase()).getAllAsync<{ payload: string }>(
+    "SELECT payload FROM record_history WHERE owner = ? ORDER BY rowid DESC", owner);
+  return rows.map(({ payload }) => JSON.parse(payload));
+}
+
+// Never apply an edit or deletion without its matching history entry.
+export async function commitChange(owner: string, change: RecordChange) {
+  if (!owner) throw new Error("Please sign in first.");
+  const db = await getDatabase();
+  const id = change.before.id;
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    if (change.kind === "sim") {
+      const key = `${owner}:sim-sessions`;
+      const row = await tx.getFirstAsync<{ payload: string }>("SELECT payload FROM settings WHERE key = ?", key);
+      const sessions: SimSession[] = row ? JSON.parse(row.payload) : [];
+      checkChange(sessions.find((session) => session.id === id), change);
+      const next = applyChange(sessions, id, change.after);
+      await tx.runAsync("UPDATE settings SET payload = ? WHERE key = ?", JSON.stringify(next), key);
+    } else {
+      const table = change.kind === "aircraft" ? "account_aircraft" : "account_flights";
+      const row = await tx.getFirstAsync<{ payload: string }>(`SELECT payload FROM ${table} WHERE owner = ? AND id = ?`, owner, id);
+      checkChange(row && JSON.parse(row.payload), change);
+      if (!change.after) {
+        if (change.kind === "aircraft" && await tx.getFirstAsync("SELECT 1 FROM account_flights WHERE owner = ? AND aircraft_id = ? LIMIT 1", owner, id)) {
+          throw new Error("This aircraft is still linked to saved flights.");
+        }
+        await tx.runAsync(`DELETE FROM ${table} WHERE owner = ? AND id = ?`, owner, id);
+      } else if (change.kind === "aircraft") {
+        await tx.runAsync("UPDATE account_aircraft SET registration = ?, payload = ? WHERE owner = ? AND id = ?",
+          change.after.registration, JSON.stringify(change.after), owner, id);
+      } else {
+        if (!await tx.getFirstAsync("SELECT 1 FROM account_aircraft WHERE owner = ? AND id = ?", owner, change.after.aircraftId)) {
+          throw new Error("Choose an existing aircraft.");
+        }
+        await tx.runAsync("UPDATE account_flights SET aircraft_id = ?, payload = ? WHERE owner = ? AND id = ?",
+          change.after.aircraftId, JSON.stringify(change.after), owner, id);
+      }
+    }
+    await tx.runAsync("INSERT INTO record_history (owner, payload) VALUES (?, ?)", owner, JSON.stringify(change));
+  });
+}
+
 export type CollectionName = "sim-sessions" | "endorsements" | "certifications";
-export type SettingName = CollectionName | "pilot-details";
+export type SettingName = CollectionName | "pilot-details" | "agreement";
 export async function loadSetting<T>(name: SettingName, owner: string): Promise<T | null> {
   const row = await (await getDatabase()).getFirstAsync<{ payload: string }>("SELECT payload FROM settings WHERE key = ?", `${owner}:${name}`);
   return row ? JSON.parse(row.payload) : null;
